@@ -1,4 +1,4 @@
-const CACHE = 'mathpass-v3';
+const CACHE = 'mathpass-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './assets/app.js',
   './assets/mathtype.js',
   './assets/grapher.js',
+  './assets/supabase-sync.js',
   './assets/data1.js',
   './assets/data2.js',
   './assets/data3.js',

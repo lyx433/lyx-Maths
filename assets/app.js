@@ -29,6 +29,7 @@
     notebook: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>',
     camera: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg>',
     chart: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M6.5 15.5c2-1 2.5-5 4.5-5s2.5 4.5 4.5 4.5 2.5-6 4-7"/><circle cx="11" cy="10.5" r="1.1" fill="currentColor" stroke="none"/></svg>',
+    diagnose: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M8.8 14.4A6.2 6.2 0 1 1 15.2 14.4c-.8.6-1.3 1.4-1.5 2.3h-3.4c-.2-.9-.7-1.7-1.5-2.3Z"/><path d="m9.7 9.4 1.4 1.4 3-3.1"/></svg>',
     settings: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></svg>',
     search: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
     arrow: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
@@ -40,6 +41,7 @@
     { key: 'home', href: '#/home', label: '首页', shortLabel: '首页', icon: 'home' },
     { key: 'library', href: '#/library', label: '知识库', shortLabel: '知识库', icon: 'book' },
     { key: 'graph', href: '#/graph', label: '函数图像', shortLabel: '图像', icon: 'chart' },
+    { key: 'diagnose', href: '#/diagnose', label: '思路诊断', shortLabel: '诊断', icon: 'diagnose' },
     { key: 'upload', href: '#/upload', label: '上传错题', shortLabel: '上传', icon: 'camera' },
     { key: 'wrong', href: '#/wrong', label: '错题本', shortLabel: '错题本', icon: 'notebook' },
     { key: 'settings', href: '#/settings', label: '设置', shortLabel: '设置', icon: 'settings' }
@@ -53,6 +55,7 @@
   let lastKey = '';
   let toastTimer = null;
   let graphInstance = null;
+  let cloudBusy = false;
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -212,6 +215,7 @@
     wrongFilterModule: 'all',
     wrongFilterStatus: 'all',
     upload: emptyUpload(),
+    diagnose: emptyDiagnose(),
     busyExplain: {},
     autoExplain: null
   };
@@ -219,6 +223,10 @@
 
   function emptyUpload() {
     return { images: [], errorTypes: [], editingId: null, ocrBusy: false, ocrStatus: '', text: '', note: '', moduleId: '' };
+  }
+
+  function emptyDiagnose() {
+    return { problemImages: [], draftImages: [], problemText: '', draftText: '', busy: false, result: null, error: '' };
   }
 
   /* ================= 通用渲染片段 ================= */
@@ -338,10 +346,11 @@
         '<div class="container hero-inner"><div class="hero-copy">' +
           '<span class="eyebrow"><span class="eyebrow-dot"></span>湖北 · 新课标Ⅰ卷 · 基础速通</span>' +
           '<h1>把高中数学，<br>从<em>基础</em>到<em>真题</em>一次打通。</h1>' +
-          '<p>' + MODULES.length + ' 个核心模块的知识清单、例题精讲、高考真题与变式；错题拍照上传，自动归纳讲解并给出同类变式。电脑和手机都能用。</p>' +
+          '<p>' + MODULES.length + ' 个核心模块的知识清单、例题精讲、高考真题与变式；支持题目与草稿拍照诊断、错题归纳讲解与同类变式。电脑和手机都能用。</p>' +
           '<div class="hero-actions">' +
             '<a class="btn btn--light btn--lg" href="#/library">开始学习 ' + ICONS.arrow + '</a>' +
-            '<a class="btn btn--accent btn--lg" href="#/upload">' + ICONS.camera + ' 上传错题</a>' +
+            '<a class="btn btn--accent btn--lg" href="#/diagnose">' + ICONS.diagnose + ' 思路诊断</a>' +
+            '<a class="btn btn--light btn--lg" href="#/upload">' + ICONS.camera + ' 上传错题</a>' +
           '</div>' +
         '</div></div>' +
       '</section>' +
@@ -377,6 +386,13 @@
               '<div class="notice-title">📌 新课标Ⅰ卷得分提醒</div>' +
               '<div class="notice-body">试卷结构：<b>8 单选 + 3 多选 + 3 填空 + 5 解答</b>，满分 150，时间 120 分钟。<br>多选没把握只选一个确定项；五道大题第一问普遍简单，务必每题都看第一问；选填控制在 50–55 分钟，给解答题留足时间。</div>' +
             '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="section">' +
+          '<div class="diagnose-banner">' +
+            '<div><span class="diagnose-banner-badge">AI 新功能</span><div class="diagnose-banner-title">拍下题目和草稿，先批改思路再继续讲</div><div class="diagnose-banner-desc">AI 会逐步核对你的草稿：思路正确，就沿用你的方法继续解；思路有误，就指出第一个关键错误，再给出修正后的正确思路。</div></div>' +
+            '<a class="btn btn--accent btn--lg" href="#/diagnose">' + ICONS.diagnose + ' 开始诊断</a>' +
           '</div>' +
         '</section>' +
 
@@ -641,6 +657,412 @@
         if (wrap) wrap.innerHTML = wrongListInnerHTML();
       });
     }
+  }
+
+  /* ================= 思路诊断 ================= */
+  function diagnosePreviewHTML(images, kind, label) {
+    return images.map(function (src, i) {
+      return '<div class="preview-item diag-preview-item">' +
+        '<img class="diag-preview-img" src="' + esc(src) + '" alt="' + esc(label + ' ' + (i + 1)) + '">' +
+        '<button type="button" class="preview-remove" data-action="diag-remove-image" data-kind="' + esc(kind) + '" data-index="' + i + '" aria-label="移除">×</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  function diagnoseInputPanelHTML(kind) {
+    const isProblem = kind === 'problem';
+    const images = isProblem ? state.diagnose.problemImages : state.diagnose.draftImages;
+    const text = isProblem ? state.diagnose.problemText : state.diagnose.draftText;
+    const previews = diagnosePreviewHTML(images, kind, isProblem ? '题目图片' : '草稿图片');
+    return '<section class="diag-panel">' +
+      '<div class="diag-panel-head">' +
+        '<span class="diag-step-num">' + (isProblem ? '1' : '2') + '</span>' +
+        '<div><h2>' + (isProblem ? '题目' : '我的草稿与思路') + '</h2>' +
+          '<p>' + (isProblem ? '拍清完整题干；有多个小问可拍多张。' : '尽量把关键步骤拍全；没思路可写“还没有思路”。') + '</p></div>' +
+      '</div>' +
+      '<div class="diag-upload-zone">' +
+        '<div class="diag-upload-icon">' + (isProblem ? '📄' : '✍️') + '</div>' +
+        '<div class="diag-upload-title">' + (isProblem ? '拍照或上传题目' : '拍照或上传草稿') + '</div>' +
+        '<div class="diag-upload-sub">最多 3 张，自动压缩；图片不会长期保存</div>' +
+        '<div class="upload-actions">' +
+          '<label class="btn btn--primary btn--sm">' + ICONS.camera + ' 拍照' +
+            '<input type="file" id="diag-' + kind + '-camera" accept="image/*" capture="environment" hidden' + (state.diagnose.busy ? ' disabled' : '') + '>' +
+          '</label>' +
+          '<label class="btn btn--ghost btn--sm">' + ICONS.upload + ' 从相册选择' +
+            '<input type="file" id="diag-' + kind + '-gallery" accept="image/*" multiple hidden' + (state.diagnose.busy ? ' disabled' : '') + '>' +
+          '</label>' +
+        '</div>' +
+        (previews ? '<div class="preview-row diag-preview-row">' + previews + '</div>' : '') +
+      '</div>' +
+      '<label class="field-label diag-text-label" for="diag-' + kind + '-text">' + (isProblem ? '题目文字补充（选填）' : '草稿文字补充（选填）') + '</label>' +
+      '<textarea class="textarea diag-textarea" id="diag-' + kind + '-text" placeholder="' +
+        (isProblem ? '可补充关键条件或公式，避免图片识别歧义。' : '可补充关键步骤。纯文本模型必须在这里填写草稿思路。') +
+      '"' + (state.diagnose.busy ? ' disabled' : '') + '>' + esc(text) + '</textarea>' +
+    '</section>';
+  }
+
+  function viewDiagnose() {
+    const d = state.diagnose;
+    const aiReady = hasAI();
+    const visionReady = aiReady && !!state.settings.vision;
+    let statusHTML = '';
+    if (!aiReady) {
+      statusHTML = '<div class="diag-setup diag-setup--warn"><div><b>思路诊断需要先配置 AI 接口</b><span>分析手写草稿需要支持看图的模型（如 gpt-4o-mini）。API Key 只保存在当前浏览器。</span></div><a class="btn btn--primary btn--sm" href="#/settings">去配置 AI</a></div>';
+    } else if (!visionReady) {
+      statusHTML = '<div class="diag-setup diag-setup--warn"><div><b>当前未开启“让模型直接看图”</b><span>拍照后还需手动填写题目文字和草稿思路；建议到设置勾选看图，识别会更准确。</span></div><a class="btn btn--ghost btn--sm" href="#/settings">开启看图</a></div>';
+    } else {
+      statusHTML = '<div class="diag-setup diag-setup--ready"><div><b>视觉模型已就绪</b><span>当前模型：' + esc(state.settings.model) + '。拍照后可直接分析手写步骤。</span></div><span class="badge badge--green">可看图</span></div>';
+    }
+    const submitHint = !aiReady
+      ? '请先在“设置”中填写 OpenAI 兼容接口和 API Key。'
+      : (visionReady
+        ? 'AI 会先逐点判断你的草稿；思路正确时沿用你的方法继续，不会擅自换解法。'
+        : '当前为纯文本模式：题目和草稿都需要填写文字，图片不会发送。');
+    return '<div class="container container-page">' +
+      '<div class="page-head"><div><div class="page-title">思路诊断</div><div class="page-sub">上传题目和你的草稿。AI 会判断思路是否正确：正确就沿着你的方法继续解，错误就指出第一个关键问题并给出正确思路。</div></div>' +
+        '<a class="btn btn--ghost btn--sm" href="#/upload">' + ICONS.camera + ' 上传到错题本</a>' +
+      '</div>' +
+      statusHTML +
+      '<div class="diag-input-grid">' +
+        diagnoseInputPanelHTML('problem') +
+        diagnoseInputPanelHTML('draft') +
+      '</div>' +
+      '<div class="diag-submit-card">' +
+        '<div class="diag-submit-copy"><b>开始批改我的思路</b><span>' + submitHint + '</span></div>' +
+        '<div class="diag-submit-actions">' +
+          (aiReady
+            ? '<button type="button" class="btn btn--primary btn--lg" data-action="run-diagnose"' + (d.busy ? ' disabled' : '') + '>' + ICONS.sparkles + ' ' + (d.busy ? '正在诊断…' : '开始诊断') + '</button>'
+            : '<a class="btn btn--primary btn--lg" href="#/settings">去配置 AI</a>') +
+          '<button type="button" class="btn btn--ghost" data-action="diag-clear"' + (d.busy ? ' disabled' : '') + '>清空重填</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="diag-privacy">🔒 只有点击“开始诊断”时，题目和草稿（已开启看图时含压缩图片）才会发送到你设置的 API 地址；本站没有服务器，也不会保存本次草稿。</div>' +
+      '<div id="diagnose-result-wrap" class="diag-result-wrap">' +
+        (d.busy ? '<div class="detail-card diag-loading"><span class="spinner"></span><div><b>AI 正在读题并逐步核对你的草稿…</b><span>通常需要 10–30 秒，请暂时不要关闭页面。</span></div></div>' : '') +
+        (!d.busy && d.error ? '<div class="detail-card diag-error-card"><b>这次没有诊断成功</b><p>' + esc(d.error) + '</p><button type="button" class="btn btn--ghost btn--sm" data-action="run-diagnose">再试一次</button></div>' : '') +
+        (!d.busy && d.result ? renderDiagnosisResult(d.result) : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  function bindDiagnose() {
+    ['problem', 'draft'].forEach(function (kind) {
+      const cam = document.getElementById('diag-' + kind + '-camera');
+      const gal = document.getElementById('diag-' + kind + '-gallery');
+      function onChange(e) {
+        const files = Array.prototype.slice.call(e.target.files || []);
+        e.target.value = '';
+        addDiagnoseImages(kind, files);
+      }
+      if (cam) cam.addEventListener('change', onChange);
+      if (gal) gal.addEventListener('change', onChange);
+      const ta = document.getElementById('diag-' + kind + '-text');
+      if (ta) {
+        ta.addEventListener('input', function () {
+          if (kind === 'problem') state.diagnose.problemText = ta.value;
+          else state.diagnose.draftText = ta.value;
+        });
+      }
+    });
+    const imgs = document.querySelectorAll('.diag-preview-img');
+    Array.prototype.forEach.call(imgs, function (img) {
+      img.addEventListener('click', function () { openLightbox(img.src); });
+    });
+  }
+
+  async function addDiagnoseImages(kind, fileList) {
+    if (state.diagnose.busy) return;
+    const files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+      return f && f.type && f.type.indexOf('image/') === 0;
+    });
+    if (!files.length) { toast('请选择图片文件', 'error'); return; }
+    const key = kind === 'draft' ? 'draftImages' : 'problemImages';
+    const target = state.diagnose[key];
+    const remain = 3 - target.length;
+    if (remain <= 0) { toast('这类图片最多上传 3 张', 'error'); return; }
+    for (let i = 0; i < files.length && i < remain; i++) {
+      try {
+        const dataUrl = await compressImage(files[i], 1600, 0.84);
+        target.push(dataUrl);
+      } catch (e) {
+        toast('有一张图片处理失败', 'error');
+      }
+    }
+    if (files.length > remain) toast('每类最多 3 张，已保留前 ' + remain + ' 张', 'error');
+    render();
+  }
+
+  function clearDiagnose() {
+    if (state.diagnose.busy) return;
+    const hasContent = state.diagnose.problemImages.length || state.diagnose.draftImages.length ||
+      state.diagnose.problemText.trim() || state.diagnose.draftText.trim() || state.diagnose.result;
+    if (hasContent && !window.confirm('确定清空已上传的题目、草稿和诊断结果吗？')) return;
+    state.diagnose = emptyDiagnose();
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function normalizeDiagVerdict(value) {
+    const s = String(value || '').toLowerCase();
+    if (/partial|部分/.test(s)) return 'partial';
+    if (/incorrect|wrong|错误|不正确/.test(s)) return 'incorrect';
+    if (/correct|正确/.test(s)) return 'correct';
+    return 'unclear';
+  }
+
+  function normalizeDiagStepStatus(value) {
+    const s = String(value || '').toLowerCase();
+    if (/incorrect|wrong|错误|不对/.test(s)) return 'incorrect';
+    if (/uncertain|unclear|无法|不清/.test(s)) return 'uncertain';
+    return 'correct';
+  }
+
+  function normalizeDiagList(value) {
+    if (!Array.isArray(value)) return [];
+    return value.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+  }
+
+  function normalizeDiagnosisResult(parsed) {
+    if (!parsed || typeof parsed !== 'object') {
+      return { source: 'ai', createdAt: Date.now(), verdict: 'unclear', raw: String(parsed || '') };
+    }
+    const verdict = normalizeDiagVerdict(parsed.verdict);
+    const rawMode = String(parsed.methodMode || '').trim();
+    let methodMode = rawMode;
+    if (verdict === 'correct') methodMode = 'continue_student';
+    else if (verdict === 'unclear') methodMode = 'unclear';
+    else if (['fix_student', 'new_method'].indexOf(methodMode) < 0) {
+      methodMode = verdict === 'partial' ? 'fix_student' : 'new_method';
+    }
+    const review = Array.isArray(parsed.stepReview) ? parsed.stepReview.map(function (item) {
+      return {
+        point: String((item && item.point) || '').trim(),
+        status: normalizeDiagStepStatus(item && item.status),
+        comment: String((item && item.comment) || '').trim()
+      };
+    }).filter(function (item) { return item.point || item.comment; }) : [];
+    let steps = normalizeDiagList(parsed.solutionSteps);
+    if (!steps.length) steps = normalizeDiagList(parsed.steps);
+    const result = {
+      source: 'ai',
+      createdAt: Date.now(),
+      verdict: verdict,
+      verdictReason: String(parsed.verdictReason || parsed.analysis || '').trim(),
+      problemSummary: String(parsed.problemSummary || '').trim(),
+      draftTranscription: String(parsed.draftTranscription || '').trim(),
+      stepReview: review,
+      errorLocation: verdict === 'correct' ? '' : String(parsed.errorLocation || '').trim(),
+      errorReason: verdict === 'correct' ? '' : String(parsed.errorReason || '').trim(),
+      methodMode: methodMode,
+      methodNote: String(parsed.methodNote || '').trim(),
+      solutionSteps: steps,
+      answer: String(parsed.answer || '').trim(),
+      checkpoint: String(parsed.checkpoint || parsed.tips || '').trim(),
+      raw: ''
+    };
+    if (!result.verdictReason && !result.solutionSteps.length && !result.stepReview.length) {
+      result.raw = String(parsed.raw || '');
+    }
+    return result;
+  }
+
+  async function callDiagnosisAI(snapshot) {
+    const s = state.settings;
+    const systemPrompt = [
+      '你是一位熟悉中国高中数学和高考阅卷的数学老师。你的任务不是直接替学生重做，而是先批改学生草稿中的思路，再决定怎样继续讲解。',
+      '严格遵守以下规则：',
+      '1. 分别识别题目和草稿。草稿可能有涂改、跳步或计算草稿，可结合上下文理解，但绝不能把学生没有写出的内容当成他写过。看不清的字在转录中用“……”标出。',
+      '2. 判断“思路与关键步骤是否正确”，不能只看最终答案。逐条评价草稿中有意义的步骤。',
+      '3. verdict 只能取：correct（核心思路和关键步骤都正确）、partial（主体方向可行，但有局部关键错误或遗漏）、incorrect（核心思路错误或不成立）、unclear（题目或草稿缺失、模糊，无法可靠判断）。',
+      '4. 如果 verdict=correct：methodMode 必须是 continue_student。solutionSteps 必须完全沿用学生使用的方法，从学生停下的地方继续，不要换另一种解法，也不要机械重做已经正确完成的步骤。若学生其实已经做完，则做最终核对并给出结论。',
+      '5. 如果 verdict=partial 或 incorrect：必须指出“第一个真正影响后续或结论的错误”，写清它出现在草稿哪里（errorLocation）以及为什么错（errorReason）。如果学生的主方法仍可挽救，methodMode=fix_student：先修正该处，再继续沿用学生的方法；如果主方法不适合，methodMode=new_method：给出完整正确思路。不能只报最终答案。',
+      '6. 如果 verdict=unclear：说明缺少或看不清什么，不要猜学生写了什么；methodMode=unclear。',
+      '7. 语言用简体中文。数学表达式用纯文本线性写法（如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块；系统会自动排成课本样式。',
+      '8. 只输出一个 JSON 对象，不要输出 JSON 以外的任何文字。字段如下：',
+      '{',
+      '  "verdict": "correct|partial|incorrect|unclear",',
+      '  "verdictReason": "总体判断及理由，1-3句",',
+      '  "problemSummary": "识别出的题目内容",',
+      '  "draftTranscription": "识别出的学生草稿/思路转录，看不清处用……",',
+      '  "stepReview": [{"point": "学生的一步或一个观点", "status": "correct|incorrect|uncertain", "comment": "简短批注"}],',
+      '  "errorLocation": "第一个关键错误在草稿中的位置；没有则留空",',
+      '  "errorReason": "为什么这里错；没有则留空",',
+      '  "methodMode": "continue_student|fix_student|new_method|unclear",',
+      '  "methodNote": "一句话说明接下来是沿用、修正还是更换思路",',
+      '  "solutionSteps": ["若正确：从学生停下的地方继续；若有错：修正后或正确思路的分步过程"],',
+      '  "answer": "最终答案（无法确定可留空）",',
+      '  "checkpoint": "检查答案或避免再错的1句话提醒"',
+      '}'
+    ].join('\n');
+
+    const problemText = (snapshot.problemText || '').trim();
+    const draftText = (snapshot.draftText || '').trim();
+    const pImgs = snapshot.problemImages || [];
+    const dImgs = snapshot.draftImages || [];
+    const useVision = !!s.vision && (pImgs.length + dImgs.length > 0);
+    const imageNote = useVision
+      ? '图片顺序：前 ' + pImgs.length + ' 张是题目图片，后 ' + dImgs.length + ' 张是学生草稿图片。请按顺序查看。'
+      : '本次没有发送图片，请只依据下面手填的文字判断。';
+    const userText = [
+      imageNote,
+      '',
+      '题目文字：' + (problemText || '（未填写，见题目图片）'),
+      '',
+      '学生草稿与思路文字：' + (draftText || '（未填写，见草稿图片）'),
+      '',
+      '请按系统要求批改，并只输出 JSON。'
+    ].join('\n');
+
+    let content = userText;
+    if (useVision) {
+      content = [{ type: 'text', text: userText }];
+      pImgs.forEach(function (img) { content.push({ type: 'image_url', image_url: { url: img } }); });
+      dImgs.forEach(function (img) { content.push({ type: 'image_url', image_url: { url: img } }); });
+    }
+    const raw = await requestAI(systemPrompt, content, 0.15);
+    const parsed = extractJson(raw);
+    if (!parsed) {
+      return { source: 'ai', createdAt: Date.now(), verdict: 'unclear', raw: String(raw || '') };
+    }
+    return normalizeDiagnosisResult(parsed);
+  }
+
+  async function runDiagnosis() {
+    const d = state.diagnose;
+    if (d.busy) return;
+    const problemText = (d.problemText || '').trim();
+    const draftText = (d.draftText || '').trim();
+    const hasProblem = d.problemImages.length > 0 || !!problemText;
+    const hasDraft = d.draftImages.length > 0 || !!draftText;
+    if (!hasProblem) { toast('请上传题目照片或填写题目内容', 'error'); return; }
+    if (!hasDraft) { toast('请上传草稿照片或填写你的思路', 'error'); return; }
+    if (!hasAI()) {
+      toast('请先配置 AI 接口和 API Key', 'error');
+      location.hash = '#/settings';
+      return;
+    }
+    const hasImages = d.problemImages.length + d.draftImages.length > 0;
+    if (!state.settings.vision && hasImages && (!problemText || !draftText)) {
+      const msg = '当前模型未开启看图：请到设置勾选“让模型直接看图”，或把题目和草稿都填写成文字后再诊断。';
+      d.error = msg;
+      render();
+      toast(msg, 'error');
+      return;
+    }
+    const snapshot = {
+      problemImages: d.problemImages.slice(),
+      draftImages: d.draftImages.slice(),
+      problemText: problemText,
+      draftText: draftText
+    };
+    d.busy = true;
+    d.error = '';
+    d.result = null;
+    render();
+    let ok = false;
+    try {
+      const result = await callDiagnosisAI(snapshot);
+      d.result = result;
+      ok = true;
+      toast(result.verdict === 'unclear' ? 'AI 已返回结果，但部分内容不够清楚' : '思路诊断已完成', result.verdict === 'unclear' ? 'error' : 'ok');
+    } catch (err) {
+      console.error(err);
+      const msg = friendlyAIError(err);
+      d.error = msg;
+      toast('诊断失败：' + msg, 'error');
+    } finally {
+      d.busy = false;
+      render();
+      if (ok) {
+        const el = document.getElementById('diagnose-result-wrap');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }
+
+  function renderDiagnosisResult(result) {
+    const meta = {
+      correct: { cls: 'correct', icon: '✓', label: '思路正确', title: '你的思路是对的' },
+      partial: { cls: 'partial', icon: '!', label: '部分正确', title: '大方向可用，但有关键一步要修正' },
+      incorrect: { cls: 'incorrect', icon: '×', label: '思路有误', title: '这里需要调整思路' },
+      unclear: { cls: 'unclear', icon: '?', label: '信息不足', title: '暂时无法可靠判断' }
+    }[result.verdict] || { cls: 'unclear', icon: '?', label: '待确认', title: '暂时无法可靠判断' };
+
+    if (result.raw && !result.verdictReason) {
+      return '<div class="detail-card diag-result-card" id="diagnose-result">' +
+        '<div class="diag-result-head diag-result-head--unclear"><div class="diag-result-icon">?</div><div><div class="diag-result-kicker">AI 思路诊断 · 原始结果</div><h2>结果没有按结构化格式返回</h2><p>下面保留 AI 的原始回答，建议重新诊断一次。</p></div></div>' +
+        '<div class="ai-raw">' + renderMarkdown(result.raw) + '</div>' +
+        '<div class="diag-result-actions"><button type="button" class="btn btn--primary btn--sm" data-action="diag-retry">重新诊断</button></div>' +
+      '</div>';
+    }
+
+    const reviewHTML = (result.stepReview || []).length
+      ? '<section class="diag-result-section"><h3>逐点批改</h3><div class="diag-review-list">' + result.stepReview.map(function (item, i) {
+          const st = item.status === 'incorrect'
+            ? { cls: 'incorrect', icon: '×', label: '有问题' }
+            : (item.status === 'uncertain' ? { cls: 'uncertain', icon: '?', label: '不确定' } : { cls: 'correct', icon: '✓', label: '正确' });
+          return '<div class="diag-review-item diag-review-item--' + st.cls + '">' +
+            '<span class="diag-review-icon">' + st.icon + '</span>' +
+            '<div><div class="diag-review-top"><b>第 ' + (i + 1) + ' 处</b><span class="diag-review-state">' + st.label + '</span></div>' +
+              (item.point ? '<div class="diag-review-point">' + fmt(item.point) + '</div>' : '') +
+              (item.comment ? '<div class="diag-review-comment">' + fmt(item.comment) + '</div>' : '') +
+            '</div></div>';
+        }).join('') + '</div></section>'
+      : '';
+
+    const readbackHTML = (result.problemSummary || result.draftTranscription)
+      ? '<details class="diag-readback"><summary>核对 AI 识别到的题目与草稿</summary><div class="diag-readback-body">' +
+          (result.problemSummary ? '<div><b>识别到的题目</b><p>' + fmt(result.problemSummary) + '</p></div>' : '') +
+          (result.draftTranscription ? '<div><b>识别到的你的草稿</b><p>' + fmt(result.draftTranscription) + '</p></div>' : '') +
+        '</div></details>'
+      : '';
+
+    const errorHTML = (result.verdict === 'partial' || result.verdict === 'incorrect') && (result.errorLocation || result.errorReason)
+      ? '<section class="diag-key-error"><div class="diag-key-error-title">📍 第一个关键错误</div>' +
+          (result.errorLocation ? '<div class="diag-key-error-location"><b>位置：</b>' + fmt(result.errorLocation) + '</div>' : '') +
+          (result.errorReason ? '<div class="diag-key-error-reason"><b>原因：</b>' + fmt(result.errorReason) + '</div>' : '') +
+        '</section>'
+      : '';
+
+    const solutionTitle = result.methodMode === 'continue_student'
+      ? '按你的思路继续解'
+      : (result.methodMode === 'fix_student'
+        ? '修正后，继续沿用你的思路'
+        : (result.methodMode === 'new_method' ? '正确思路' : '下一步建议'));
+    const solutionHTML = (result.solutionSteps || []).length
+      ? '<section class="diag-result-section diag-solution-section">' +
+          '<div class="diag-solution-head"><h3>' + solutionTitle + '</h3>' +
+            (result.methodMode === 'continue_student' ? '<span class="badge badge--green">沿用你的方法</span>' : '') +
+            (result.methodMode === 'fix_student' ? '<span class="badge badge--gold">保留正确部分</span>' : '') +
+          '</div>' +
+          (result.methodNote ? '<div class="diag-method-note">' + fmt(result.methodNote) + '</div>' : '') +
+          stepsHTML(result.solutionSteps) +
+          (result.answer ? '<div class="answer-box"><b>答案：</b>' + fmt(result.answer) + '</div>' : '') +
+        '</section>'
+      : (result.answer ? '<section class="diag-result-section"><div class="answer-box"><b>答案：</b>' + fmt(result.answer) + '</div></section>' : '');
+
+    const checkpointHTML = result.checkpoint
+      ? '<div class="diag-checkpoint"><b>最后检查：</b>' + fmt(result.checkpoint) + '</div>'
+      : '';
+
+    return '<article class="detail-card diag-result-card" id="diagnose-result">' +
+      '<div class="diag-result-head diag-result-head--' + meta.cls + '">' +
+        '<div class="diag-result-icon">' + meta.icon + '</div>' +
+        '<div class="diag-result-copy"><div class="diag-result-kicker">AI 思路诊断 · ' + esc(meta.label) + '</div><h2>' + meta.title + '</h2>' +
+          (result.verdictReason ? '<p>' + fmt(result.verdictReason) + '</p>' : '') +
+        '</div>' +
+        '<span class="wrong-date">' + esc(fmtDate(result.createdAt)) + '</span>' +
+      '</div>' +
+      readbackHTML +
+      reviewHTML +
+      errorHTML +
+      solutionHTML +
+      checkpointHTML +
+      '<div class="diag-result-actions">' +
+        '<button type="button" class="btn btn--primary btn--sm" data-action="diag-retry">修改后重新诊断</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-action="diag-clear">清空重来</button>' +
+      '</div>' +
+    '</article>';
   }
 
   /* ================= 上传 / 编辑错题 ================= */
@@ -921,6 +1343,7 @@
     const idx = state.wrongs.findIndex(function (w) { return w.id === record.id; });
     if (idx >= 0) state.wrongs[idx] = record; else state.wrongs.unshift(record);
     sortWrongs();
+    if (window.CloudSync) window.CloudSync.scheduleSync();
     const id = record.id;
     state.upload = emptyUpload();
     if (mode === 'explain') state.autoExplain = id;
@@ -1006,6 +1429,7 @@
     w.status = w.status === 'mastered' ? 'new' : 'mastered';
     w.updatedAt = Date.now();
     try { await WrongDB.put(w); } catch (e) { toast('保存失败', 'error'); }
+    if (window.CloudSync) window.CloudSync.scheduleSync();
     render();
     toast(w.status === 'mastered' ? '已标记为掌握' : '已标回待复习', 'ok');
   }
@@ -1014,8 +1438,10 @@
     const w = state.wrongs.find(function (x) { return x.id === id; });
     if (!w) return;
     if (!window.confirm('确定删除这道错题吗？删除后无法恢复。')) return;
+    if (window.CloudSync) window.CloudSync.onLocalDelete(id);
     try { await WrongDB.remove(id); } catch (e) { toast('删除失败', 'error'); return; }
     state.wrongs = state.wrongs.filter(function (x) { return x.id !== id; });
+    if (window.CloudSync) window.CloudSync.scheduleSync();
     location.hash = '#/wrong';
     toast('已删除', 'ok');
   }
@@ -1163,9 +1589,63 @@
     return hit || detectModule(fallbackText) || null;
   }
 
-  async function callAI(w) {
+  async function requestAI(systemPrompt, content, temperature) {
     const s = state.settings;
     const url = chatUrl(s.apiUrl);
+    if (!url || !s.apiKey || !s.model) throw new Error('请先配置 AI 接口地址、API Key 和模型名');
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + s.apiKey
+      },
+      body: JSON.stringify({
+        model: s.model,
+        temperature: typeof temperature === 'number' ? temperature : 0.2,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: content }
+        ]
+      })
+    });
+
+    const rawText = await res.text();
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const j = JSON.parse(rawText);
+        detail = (j && j.error && (j.error.message || j.error)) || (j && j.message) || rawText;
+      } catch (e) { detail = rawText; }
+      detail = String(detail).slice(0, 260);
+      const err = new Error('接口返回 ' + res.status + (detail ? '：' + detail : ''));
+      err.status = res.status;
+      throw err;
+    }
+    let data;
+    try { data = JSON.parse(rawText); } catch (e) { throw new Error('接口返回的不是合法 JSON'); }
+    const raw = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (!raw) throw new Error('接口没有返回内容');
+    if (Array.isArray(raw)) {
+      return raw.map(function (part) { return (part && (part.text || part.content)) || ''; }).join('');
+    }
+    return String(raw);
+  }
+
+  function friendlyAIError(err) {
+    let msg = err && err.message ? String(err.message) : '未知错误';
+    const status = err && err.status;
+    if (status === 401 || status === 403) return 'API Key 无效或没有权限，请到“设置”检查 Key 和模型名。';
+    if (status === 404) return '接口地址或模型名不正确，请到“设置”检查 API 地址和模型名。';
+    if (status === 429) return '接口请求过于频繁或额度不足，请稍后再试或检查账户余额。';
+    if (status === 400 && /image|vision|multimodal|modalit/i.test(msg)) return '当前模型或接口不支持图片输入，请换用视觉模型，或关闭看图后全部手动输入文字。';
+    if (/failed to fetch|networkerror|load failed|fetch/i.test(msg)) {
+      return '网络请求失败：请检查 API 地址、Key、网络，以及该接口是否允许浏览器跨域（CORS）。';
+    }
+    return msg;
+  }
+
+  async function callAI(w) {
+    const s = state.settings;
     const systemPrompt = [
       '你是一位熟悉湖北新高考数学（新课标Ⅰ卷）的高三数学老师。',
       '你的任务是讲解学生上传的错题：定位考点、分析错因、给出严谨而分步的解答，并给出 2 道同考点的变式题。',
@@ -1201,36 +1681,7 @@
       });
     }
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + s.apiKey
-      },
-      body: JSON.stringify({
-        model: s.model,
-        temperature: 0.2,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: content }
-        ]
-      })
-    });
-
-    const rawText = await res.text();
-    if (!res.ok) {
-      let detail = '';
-      try {
-        const j = JSON.parse(rawText);
-        detail = (j && j.error && (j.error.message || j.error)) || (j && j.message) || rawText;
-      } catch (e) { detail = rawText; }
-      detail = String(detail).slice(0, 260);
-      throw new Error('接口返回 ' + res.status + (detail ? '：' + detail : ''));
-    }
-    let data;
-    try { data = JSON.parse(rawText); } catch (e) { throw new Error('接口返回的不是合法 JSON'); }
-    const raw = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (!raw) throw new Error('接口没有返回内容');
+    const raw = await requestAI(systemPrompt, content, 0.2);
 
     const parsed = extractJson(raw);
     if (parsed && (Array.isArray(parsed.steps) || parsed.errorAnalysis || parsed.analysis)) {
@@ -1288,13 +1739,11 @@
       const idx = state.wrongs.findIndex(function (x) { return x.id === id; });
       if (idx >= 0) state.wrongs[idx] = w;
       sortWrongs();
+      if (window.CloudSync) window.CloudSync.scheduleSync();
       toast(exp.source === 'ai' ? 'AI 讲解已生成' : '本地讲解已生成', 'ok');
     } catch (err) {
       console.error(err);
-      let msg = err && err.message ? err.message : '未知错误';
-      if (/failed to fetch|networkerror|load failed|fetch/i.test(msg)) {
-        msg = '网络请求失败：请检查 API 地址、Key、网络，以及该接口是否允许浏览器跨域；也可以清空 Key 使用本地讲解';
-      }
+      const msg = friendlyAIError(err);
       toast('生成失败：' + msg, 'error');
     } finally {
       delete state.busyExplain[id];
@@ -1415,14 +1864,166 @@
   }
 
   /* ================= 设置 ================= */
+  /* ================= 设置：Supabase 云同步 ================= */
+  function cloudInfo() {
+    if (!window.CloudSync) {
+      return { available: false, configured: false, signedIn: false, user: null, meta: null, config: { url: '', anonKey: '' } };
+    }
+    const cfg = window.CloudSync.getConfig();
+    return {
+      available: true,
+      configured: !!(cfg.url && cfg.anonKey),
+      config: cfg,
+      signedIn: window.CloudSync.isSignedIn(),
+      user: window.CloudSync.getUser(),
+      meta: window.CloudSync.getMeta()
+    };
+  }
+
+  function cloudBoxHTML() {
+    const ci = cloudInfo();
+    if (!ci.available) {
+      return '<div class="box"><div class="box-title">☁ 云端同步</div><div class="box-desc">同步模块未加载，请刷新页面。</div></div>';
+    }
+    const cfg = ci.config;
+    const badge = ci.signedIn
+      ? '<span class="badge badge--green">已登录 · 自动同步</span>'
+      : (ci.configured ? '<span class="badge badge--gold">已配置 · 未登录</span>' : '<span class="badge badge--muted">未配置</span>');
+    let html = '<div class="box" id="cloud-box">' +
+      '<div class="box-title">☁ 云端同步（Supabase） ' + badge + '</div>' +
+      '<div class="box-desc">让手机和电脑共用同一份错题本、图片与学习进度。请先在 Supabase 建项目、在 SQL Editor 运行文件夹里的 <code>supabase-setup.sql</code>，并关闭邮箱验证（Authentication → Providers → Email → 关闭 Confirm email）。</div>' +
+      '<div class="settings-row" style="margin-top:14px">' +
+        '<div><div class="field-label">Project URL</div><input class="input" id="cloud-url" type="url" value="' + esc(cfg.url) + '" placeholder="https://xxxx.supabase.co"></div>' +
+        '<div><div class="field-label">anon / publishable key</div><input class="input" id="cloud-key" type="password" value="' + esc(cfg.anonKey) + '" placeholder="eyJ..." autocomplete="off"></div>' +
+      '</div>' +
+      '<div class="btn-row"><button type="button" class="btn btn--ghost btn--sm" data-action="cloud-save-config">保存云端配置</button></div>';
+    if (ci.configured && !ci.signedIn) {
+      html += '<div class="cloud-divider"></div>' +
+        '<div class="settings-row">' +
+          '<div><div class="field-label">邮箱</div><input class="input" id="cloud-email" type="email" placeholder="you@example.com" autocomplete="username"></div>' +
+          '<div><div class="field-label">密码</div><input class="input" id="cloud-password" type="password" placeholder="至少 6 位" autocomplete="current-password"></div>' +
+        '</div>' +
+        '<div class="btn-row"><button type="button" class="btn btn--primary" data-action="cloud-signin">登录</button><button type="button" class="btn btn--ghost" data-action="cloud-signup">注册并登录</button></div>' +
+        '<div class="hint">注册不需要邮箱验证码：确认 Supabase 后台已关闭 “Confirm email”。第一次在电脑登录会把本机已有错题上传到云端；在手机登录会自动下载。密码只用于 Supabase 登录，建议不要与其它网站共用。</div>';
+    } else if (ci.signedIn) {
+      const m = ci.meta || {};
+      const sum = m.lastSummary ? window.CloudSync.summaryText(m.lastSummary) : '尚未同步';
+      html += '<div class="cloud-divider"></div>' +
+        '<div class="cloud-account"><div><b>' + esc((ci.user && ci.user.email) || '已登录') + '</b><span>上次同步：' + (m.lastSync ? esc(fmtDate(m.lastSync)) : '尚未同步') + ' · ' + esc(sum) + '</span></div></div>' +
+        '<div class="btn-row"><button type="button" class="btn btn--primary" data-action="cloud-sync">立即同步</button><button type="button" class="btn btn--ghost" data-action="cloud-signout">退出登录</button></div>' +
+        '<div class="hint">保存错题、编辑、删除、生成讲解、标记掌握后会自动同步；也可以随时点“立即同步”。退出登录不会删除本机数据。云同步只上传错题内容、图片和学习进度，不会上传 AI 的 API Key。</div>';
+    } else {
+      html += '<div class="hint" style="margin-top:8px">保存配置后才会显示邮箱/密码登录框。anon / publishable key 可以放在前端；绝对不要填 service_role key。</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  async function saveCloudConfig() {
+    if (!window.CloudSync) { toast('同步模块未加载', 'error'); return; }
+    const urlEl = document.getElementById('cloud-url');
+    const keyEl = document.getElementById('cloud-key');
+    try {
+      const cfg = window.CloudSync.setConfig(urlEl ? urlEl.value : '', keyEl ? keyEl.value : '');
+      toast('云端配置已保存：' + cfg.url, 'ok');
+      render();
+    } catch (e) {
+      toast(e && e.message ? e.message : '云端配置有误', 'error');
+    }
+  }
+
+  async function cloudAuth(mode) {
+    if (!window.CloudSync) return;
+    if (cloudBusy) { toast('正在处理，请稍候…', 'ok'); return; }
+    const emailEl = document.getElementById('cloud-email');
+    const pwdEl = document.getElementById('cloud-password');
+    const email = emailEl ? emailEl.value.trim() : '';
+    const pwd = pwdEl ? pwdEl.value : '';
+    if (!email) { toast('请输入邮箱', 'error'); return; }
+    if (!pwd || pwd.length < 6) { toast('密码至少 6 位', 'error'); return; }
+    cloudBusy = true;
+    try {
+      if (mode === 'signup') {
+        await window.CloudSync.signUp(email, pwd);
+        toast('注册并登录成功，正在同步…', 'ok');
+      } else {
+        await window.CloudSync.signIn(email, pwd);
+        toast('登录成功，正在同步…', 'ok');
+      }
+      const sum = await window.CloudSync.syncNow({ reason: mode });
+      render();
+      toast('同步完成：' + window.CloudSync.summaryText(sum), 'ok');
+    } catch (e) {
+      toast((mode === 'signup' ? '注册失败：' : '登录失败：') + (e && e.message ? e.message : '未知错误'), 'error');
+      render();
+    } finally {
+      cloudBusy = false;
+    }
+  }
+
+  async function cloudSyncNowManual() {
+    if (!window.CloudSync) return;
+    if (cloudBusy) { toast('正在同步，请稍候…', 'ok'); return; }
+    cloudBusy = true;
+    try {
+      const sum = await window.CloudSync.syncNow({ reason: 'manual' });
+      render();
+      toast('同步完成：' + window.CloudSync.summaryText(sum), 'ok');
+    } catch (e) {
+      toast('同步失败：' + (e && e.message ? e.message : '未知错误'), 'error');
+      render();
+    } finally {
+      cloudBusy = false;
+    }
+  }
+
+  async function cloudSignOut() {
+    if (!window.CloudSync) return;
+    if (!window.confirm('退出云同步登录？本机已有的错题和进度会保留，重新登录后可继续同步。')) return;
+    await window.CloudSync.signOut();
+    render();
+    toast('已退出云同步（本机数据保留）', 'ok');
+  }
+
+  function initCloudSync() {
+    if (!window.CloudSync) return;
+    window.CloudSync.init({
+      getWrongs: function () { return state.wrongs; },
+      putWrongLocal: async function (rec) {
+        await WrongDB.put(rec);
+        const i = state.wrongs.findIndex(function (w) { return w.id === rec.id; });
+        if (i >= 0) state.wrongs[i] = rec; else state.wrongs.unshift(rec);
+        sortWrongs();
+      },
+      removeWrongLocal: async function (id) {
+        await WrongDB.remove(id);
+        state.wrongs = state.wrongs.filter(function (w) { return w.id !== id; });
+      },
+      getProgress: function () { return state.progress; },
+      setProgress: function (p) {
+        state.progress = (p && p.kp) ? { kp: p.kp } : { kp: {} };
+        store.set('progress', state.progress);
+      },
+      onSyncDone: function (summary) {
+        if (!summary) return;
+        const active = document.activeElement;
+        const typing = active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+        const rn = state.route && state.route.name;
+        if (!typing && ['home', 'wrongList', 'wrongDetail', 'settings', 'library', 'module'].indexOf(rn) >= 0) render();
+      }
+    });
+    window.CloudSync.bootstrap().catch(function () { /* 静默失败，之后可手动同步 */ });
+  }
+
   function viewSettings() {
     const s = state.settings;
     return '<div class="container container-page">' +
-      '<div class="page-head"><div><div class="page-title">设置</div><div class="page-sub">AI 接口为可选项：不填也能用本地知识库讲解错题；填写后可用大模型分析题目并生成新变式。</div></div></div>' +
+      '<div class="page-head"><div><div class="page-title">设置</div><div class="page-sub">云同步（Supabase）与 AI 接口都是可选项：不配置也能离线使用；配置后可跨手机、电脑同步错题与进度，或让大模型分析题目。</div></div></div>' +
       '<div class="settings-grid">' +
+        cloudBoxHTML() +
         '<div class="box">' +
-          '<div class="box-title">🤖 AI 讲解接口 <span class="badge ' + (hasAI() ? 'badge--green' : 'badge--muted') + '">' + (hasAI() ? '已配置' : '未配置 · 本地模式') + '</span></div>' +
-          '<div class="box-desc">支持任何 OpenAI 兼容的 <code>/chat/completions</code> 接口。API Key 只保存在本机浏览器，不会发送到本站（本站没有服务器）。</div>' +
+          '<div class="box-title">🤖 AI 讲解与思路诊断 <span class="badge ' + (hasAI() ? 'badge--green' : 'badge--muted') + '">' + (hasAI() ? '已配置' : '未配置 · 本地模式') + '</span></div>' +
+          '<div class="box-desc">支持任何 OpenAI 兼容的 <code>/chat/completions</code> 接口，用于错题讲解和“思路诊断”。思路诊断要读取手写草稿，请使用支持视觉的模型并勾选下方“让模型直接看图”。API Key 只保存在本机浏览器，不会发送到本站。</div>' +
           '<div style="margin-top:16px">' +
             '<div class="form-field"><div class="field-label">API 地址</div><input class="input" id="set-url" type="url" value="' + esc(s.apiUrl) + '" placeholder="https://api.openai.com/v1"></div>' +
             '<div class="form-field"><div class="field-label">API Key</div><input class="input" id="set-key" type="password" value="' + esc(s.apiKey) + '" placeholder="sk-..." autocomplete="off"></div>' +
@@ -1433,7 +2034,7 @@
               '<button type="button" class="chip" data-action="preset" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat" data-vision="0">DeepSeek 预设（纯文本）</button>' +
             '</div>' +
             '<div class="btn-row"><button type="button" class="btn btn--primary" data-action="save-settings">保存设置</button><button type="button" class="btn btn--ghost" data-action="clear-key">清空 Key（回到本地模式）</button></div>' +
-            '<div class="hint">提示：若直接双击 index.html 打开时 AI 调用失败，请改为运行“启动网站.bat”，用 http://localhost:8765 打开后再试（部分接口对本地文件来源有跨域限制）。</div>' +
+            '<div class="hint">提示：若直接双击 index.html 打开时 AI 调用失败，请改为运行“启动网站.bat”，用 http://localhost:8765 打开后再试（部分接口对本地文件来源有跨域限制）。纯文本模型仍需到“设置”取消看图，并在思路诊断页手动填写题目和草稿文字。</div>' +
           '</div>' +
         '</div>' +
 
@@ -1458,6 +2059,7 @@
             '· 每张知识卡可点“标记掌握”，进度自动保存。<br>' +
             '· 错题上传支持拍照/相册、最多 3 张图；OCR 文字识别需要联网且对公式识别有限，可以手动修改。<br>' +
             '· 不配置 AI 时：错题讲解用本地知识库匹配（知识卡 + 同类例题 + 变式题）；配置 AI 后可看图分析并现场生成新变式。<br>' +
+            '· 思路诊断：分别上传题目与草稿。AI 会逐点核对草稿；正确时沿用你的方法继续解，错误时指出第一个关键问题并给出修正思路。手写草稿需使用支持看图的模型。<br>' +
             '· 手机使用：用浏览器打开并“添加到主屏幕”，即可像 App 一样全屏使用。'
           '</div>' +
         '</div>' +
@@ -1521,6 +2123,7 @@
       }
       state.wrongs = await WrongDB.getAll();
       sortWrongs();
+      if (window.CloudSync) { window.CloudSync.markStateDirty(); window.CloudSync.scheduleSync(800); }
       render();
       toast('导入成功，共 ' + data.wrongs.length + ' 道错题', 'ok');
     } catch (err) {
@@ -1532,14 +2135,19 @@
     if (!window.confirm('确定清空所有“已掌握”标记吗？')) return;
     state.progress = { kp: {} };
     store.set('progress', state.progress);
+    if (window.CloudSync) { window.CloudSync.markStateDirty(); window.CloudSync.scheduleSync(800); }
     render();
     toast('学习进度已清空', 'ok');
   }
 
   async function clearWrongs() {
     if (!window.confirm('确定清空整个错题本吗？图片和讲解会一起删除，无法恢复。')) return;
+    if (window.CloudSync) {
+      state.wrongs.forEach(function (w) { window.CloudSync.onLocalDelete(w.id); });
+    }
     try { await WrongDB.clear(); } catch (e) { toast('清空失败', 'error'); return; }
     state.wrongs = [];
+    if (window.CloudSync) window.CloudSync.scheduleSync(800);
     render();
     toast('错题本已清空', 'ok');
   }
@@ -1552,6 +2160,7 @@
     switch (parts[0]) {
       case 'library': return { name: 'library' };
       case 'graph': return { name: 'graph' };
+      case 'diagnose': return { name: 'diagnose' };
       case 'module': return { name: 'module', id: decodeURIComponent(parts[1] || '') };
       case 'wrong': return parts[1] ? { name: 'wrongDetail', id: decodeURIComponent(parts[1]) } : { name: 'wrongList' };
       case 'upload': return { name: 'upload', editId: parts[1] ? decodeURIComponent(parts[1]) : null };
@@ -1581,6 +2190,7 @@
       case 'home': active = 'home'; content = viewHome(); break;
       case 'library': active = 'library'; content = viewLibrary(); bind = bindLibrary; break;
       case 'graph': active = 'graph'; content = viewGraph(); bind = bindGraph; break;
+      case 'diagnose': active = 'diagnose'; content = viewDiagnose(); bind = bindDiagnose; break;
       case 'module': active = 'library'; content = viewModule(route.id); break;
       case 'wrongList': active = 'wrong'; content = viewWrongList(); bind = bindWrongList; break;
       case 'wrongDetail': active = 'wrong'; content = viewWrongDetail(route.id); bind = bindWrongDetail; break;
@@ -1617,6 +2227,7 @@
         if (state.progress.kp[key]) delete state.progress.kp[key];
         else state.progress.kp[key] = true;
         store.set('progress', state.progress);
+        if (window.CloudSync) { window.CloudSync.markStateDirty(); window.CloudSync.scheduleSync(); }
         const done = !!state.progress.kp[key];
         el.classList.toggle('is-done', done);
         el.textContent = done ? '✓ 已掌握' : '标记掌握';
@@ -1636,6 +2247,24 @@
         render();
         break;
       }
+      case 'diag-remove-image': {
+        if (state.diagnose.busy) break;
+        const kind = el.getAttribute('data-kind') === 'draft' ? 'draftImages' : 'problemImages';
+        const idx = parseInt(el.getAttribute('data-index'), 10);
+        if (!isNaN(idx)) state.diagnose[kind].splice(idx, 1);
+        render();
+        break;
+      }
+      case 'diag-clear': clearDiagnose(); break;
+      case 'run-diagnose': runDiagnosis(); break;
+      case 'diag-retry': {
+        if (state.diagnose.busy) break;
+        state.diagnose.result = null;
+        state.diagnose.error = '';
+        render();
+        window.scrollTo({ top: 120, behavior: 'smooth' });
+        break;
+      }
       case 'toggle-errtype': {
         const type = el.getAttribute('data-type');
         const i = state.upload.errorTypes.indexOf(type);
@@ -1650,6 +2279,11 @@
       case 'toggle-mastered': toggleMastered(el.getAttribute('data-id')); break;
       case 'delete-wrong': deleteWrong(el.getAttribute('data-id')); break;
       case 'save-settings': saveSettings(); break;
+      case 'cloud-save-config': saveCloudConfig(); break;
+      case 'cloud-signin': cloudAuth('signin'); break;
+      case 'cloud-signup': cloudAuth('signup'); break;
+      case 'cloud-sync': cloudSyncNowManual(); break;
+      case 'cloud-signout': cloudSignOut(); break;
       case 'clear-key': {
         const keyEl = document.getElementById('set-key');
         if (keyEl) keyEl.value = '';
@@ -1706,6 +2340,7 @@
         render();
       }
     } catch (e) { /* fallback stays empty */ }
+    initCloudSync();
     if ('serviceWorker' in navigator && /^https?:/i.test(location.protocol)) {
       navigator.serviceWorker.register('./sw.js').catch(function () { /* ignore */ });
     }
