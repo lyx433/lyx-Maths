@@ -7,7 +7,13 @@
   MODULES.forEach(function (m) { MODULE_MAP[m.id] = m; });
   const PRIORITY_LABEL = { must: '必拿', core: '核心', adv: '进阶' };
   const STORE_PREFIX = 'mathpass:';
+  const APP_VERSION = 'v9';
   const ERROR_TYPES = ['概念不清', '公式记错', '计算失误', '审题错误', '思路卡住', '其他'];
+  const DETAIL_LEVELS = [
+    { level: 1, name: '标准讲解', short: '标准', desc: '保留关键步骤，简洁讲清主线。' },
+    { level: 2, name: '更详细', short: '更细', desc: '补上每一步的理由、公式和中间变形。' },
+    { level: 3, name: '超细致逐步版', short: '超细致', desc: '不跳步、逐项推导，耐心解释每一步为什么。' }
+  ];
   const ERROR_ADVICE = {
     '概念不清': '回到知识卡，逐字复述定义和适用条件；合上书后用自己的话讲一遍，再做题。',
     '公式记错': '把本题用到的公式单独抄成卡片，并亲手推导一次；隔天默写检查。',
@@ -30,6 +36,7 @@
     camera: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg>',
     chart: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M6.5 15.5c2-1 2.5-5 4.5-5s2.5 4.5 4.5 4.5 2.5-6 4-7"/><circle cx="11" cy="10.5" r="1.1" fill="currentColor" stroke="none"/></svg>',
     diagnose: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M8.8 14.4A6.2 6.2 0 1 1 15.2 14.4c-.8.6-1.3 1.4-1.5 2.3h-3.4c-.2-.9-.7-1.7-1.5-2.3Z"/><path d="m9.7 9.4 1.4 1.4 3-3.1"/></svg>',
+    geometry: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3.5 18.5h17z"/><circle cx="16.8" cy="7.2" r="3.2"/><path d="M4 17.5 11.2 10"/></svg>',
     settings: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></svg>',
     search: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
     arrow: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
@@ -42,6 +49,7 @@
     { key: 'library', href: '#/library', label: '知识库', shortLabel: '知识库', icon: 'book' },
     { key: 'graph', href: '#/graph', label: '函数图像', shortLabel: '图像', icon: 'chart' },
     { key: 'diagnose', href: '#/diagnose', label: '思路诊断', shortLabel: '诊断', icon: 'diagnose' },
+    { key: 'geometry', href: '#/geometry', label: '几何作图', shortLabel: '几何', icon: 'geometry' },
     { key: 'upload', href: '#/upload', label: '上传错题', shortLabel: '上传', icon: 'camera' },
     { key: 'wrong', href: '#/wrong', label: '错题本', shortLabel: '错题本', icon: 'notebook' },
     { key: 'settings', href: '#/settings', label: '设置', shortLabel: '设置', icon: 'settings' }
@@ -55,6 +63,7 @@
   let lastKey = '';
   let toastTimer = null;
   let graphInstance = null;
+  let geometryInstance = null;
   let cloudBusy = false;
 
   function esc(value) {
@@ -216,7 +225,9 @@
     wrongFilterStatus: 'all',
     upload: emptyUpload(),
     diagnose: emptyDiagnose(),
+    geometry: emptyGeometry(),
     busyExplain: {},
+    busyDeepen: {},
     autoExplain: null
   };
   if (!state.progress || typeof state.progress !== 'object' || !state.progress.kp) state.progress = { kp: {} };
@@ -226,7 +237,20 @@
   }
 
   function emptyDiagnose() {
-    return { problemImages: [], draftImages: [], problemText: '', draftText: '', busy: false, result: null, error: '' };
+    return { problemImages: [], draftImages: [], problemText: '', draftText: '', busy: false, detailBusy: 0, result: null, error: '' };
+  }
+
+  function emptyGeometry() {
+    const presets = (window.GeometryTool && window.GeometryTool.presets) || [];
+    const first = presets[0] || null;
+    return {
+      text: first ? first.problem : '',
+      images: [],
+      dimension: 'auto',
+      busy: false,
+      error: '',
+      result: first ? { source: 'preset', presetIndex: 0, spec: first.spec, createdAt: Date.now() } : null
+    };
   }
 
   /* ================= 通用渲染片段 ================= */
@@ -300,7 +324,7 @@
     }).join('');
     return '' +
       '<header class="topbar"><div class="container topbar-inner">' +
-        '<a class="brand" href="#/home"><span class="brand-mark">∑</span><span class="brand-text"><span class="brand-name">数学通关</span><span class="brand-sub">新课标Ⅰ卷 · 基础与错题本</span></span></a>' +
+        '<a class="brand" href="#/home"><span class="brand-mark">∑</span><span class="brand-text"><span class="brand-name">数学通关</span><span class="brand-sub">新课标Ⅰ卷 · 基础与错题本 · ' + APP_VERSION + '</span></span></a>' +
         '<nav class="topnav">' + top + '</nav>' +
       '</div></header>' +
       '<main class="main"><div class="view">' + content + '</div></main>' +
@@ -346,7 +370,7 @@
         '<div class="container hero-inner"><div class="hero-copy">' +
           '<span class="eyebrow"><span class="eyebrow-dot"></span>湖北 · 新课标Ⅰ卷 · 基础速通</span>' +
           '<h1>把高中数学，<br>从<em>基础</em>到<em>真题</em>一次打通。</h1>' +
-          '<p>' + MODULES.length + ' 个核心模块的知识清单、例题精讲、高考真题与变式；支持题目与草稿拍照诊断、错题归纳讲解与同类变式。电脑和手机都能用。</p>' +
+          '<p>' + MODULES.length + ' 个核心模块的知识清单、例题精讲、高考真题与变式；支持思路诊断、几何条件作图和错题归纳讲解。电脑和手机都能用。</p>' +
           '<div class="hero-actions">' +
             '<a class="btn btn--light btn--lg" href="#/library">开始学习 ' + ICONS.arrow + '</a>' +
             '<a class="btn btn--accent btn--lg" href="#/diagnose">' + ICONS.diagnose + ' 思路诊断</a>' +
@@ -393,6 +417,13 @@
           '<div class="diagnose-banner">' +
             '<div><span class="diagnose-banner-badge">AI 新功能</span><div class="diagnose-banner-title">拍下题目和草稿，先批改思路再继续讲</div><div class="diagnose-banner-desc">AI 会逐步核对你的草稿：思路正确，就沿用你的方法继续解；思路有误，就指出第一个关键错误，再给出修正后的正确思路。</div></div>' +
             '<a class="btn btn--accent btn--lg" href="#/diagnose">' + ICONS.diagnose + ' 开始诊断</a>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="section">' +
+          '<div class="geometry-banner">' +
+            '<div><span class="geometry-banner-badge">几何新工具</span><div class="geometry-banner-title">输入题目条件，自动画出平面图或立体图</div><div class="geometry-banner-desc">AI 先把文字或照片中的几何关系转成坐标与图形数据，再由本地绘图引擎生成清晰图形；立体几何支持拖动旋转、隐藏虚线、缩放和导出 PNG。</div></div>' +
+            '<a class="btn btn--primary btn--lg" href="#/geometry">' + ICONS.geometry + ' 打开几何作图</a>' +
           '</div>' +
         '</section>' +
 
@@ -586,6 +617,352 @@
     }
   }
 
+  /* ================= 几何作图实验室 ================= */
+  function geometryPreviewHTML(images) {
+    return images.map(function (src, i) {
+      return '<div class="preview-item geo-preview-item">' +
+        '<img class="geo-preview-img" src="' + esc(src) + '" alt="题目图片 ' + (i + 1) + '">' +
+        '<button type="button" class="preview-remove" data-action="geo-remove-image" data-index="' + i + '" aria-label="移除">×</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderGeometryInfo(result) {
+    if (!result || !result.spec) return '';
+    const spec = window.GeometryTool ? window.GeometryTool.normalize(result.spec) : result.spec;
+    const sourceBadge = result.source === 'ai'
+      ? '<span class="badge badge--brand">AI 条件转换</span>'
+      : '<span class="badge badge--core">内置示例</span>';
+    const dimBadge = spec.dimension === '3d'
+      ? '<span class="badge badge--adv">立体几何 · 3D</span>'
+      : '<span class="badge badge--core">平面几何 · 2D</span>';
+    const given = (spec.given || []).length
+      ? '<div class="geo-info-block"><div class="geo-info-title">题目条件</div><ul class="geo-info-list">' +
+          spec.given.map(function (x) { return '<li>' + fmt(x) + '</li>'; }).join('') + '</ul></div>'
+      : '';
+    const notes = (spec.notes || []).length
+      ? '<div class="geo-info-block"><div class="geo-info-title">作图说明</div><ul class="geo-info-list">' +
+          spec.notes.map(function (x) { return '<li>' + fmt(x) + '</li>'; }).join('') + '</ul></div>'
+      : '';
+    const warnings = (spec.warnings || []).length
+      ? '<div class="geo-info-block geo-info-warn"><div class="geo-info-title">需要注意</div><ul class="geo-info-list">' +
+          spec.warnings.map(function (x) { return '<li>' + fmt(x) + '</li>'; }).join('') + '</ul></div>'
+      : '';
+    const pointCount = spec.points.length;
+    const objectCount = spec.objects.length;
+    const derived = spec.points.filter(function (p) { return p.kind === 'derived'; }).length;
+    return '<div class="box geo-summary">' +
+      '<div class="geo-summary-head"><div><div class="geo-info-title">' + esc(spec.title || '几何图形') + '</div>' +
+        '<div class="detail-meta-row" style="margin-top:7px">' + sourceBadge + dimBadge +
+          '<span class="tag">' + pointCount + ' 个点</span><span class="tag">' + objectCount + ' 个图元</span>' +
+          (derived ? '<span class="tag">' + derived + ' 个派生点</span>' : '') +
+        '</div></div>' +
+        '<span class="wrong-date">' + esc(fmtDate(result.createdAt || Date.now())) + '</span>' +
+      '</div>' +
+      '<div class="geo-info-grid">' + given + notes + warnings + '</div>' +
+    '</div>';
+  }
+
+  function viewGeometry() {
+    const g = state.geometry;
+    const aiReady = hasAI();
+    const visionReady = aiReady && !!state.settings.vision;
+    const spec = g.result && g.result.spec ? window.GeometryTool.normalize(g.result.spec) : null;
+    const previews = geometryPreviewHTML(g.images);
+    const dims = [['auto', '自动判断'], ['2d', '平面几何 2D'], ['3d', '立体几何 3D']];
+    const presets = (window.GeometryTool && window.GeometryTool.presets) || [];
+    let statusHTML = '';
+    if (!aiReady) {
+      statusHTML = '<div class="geo-status geo-status--warn"><div><b>AI 条件作图尚未启用</b><span>配置 OpenAI 兼容接口后，可以把题目文字或照片自动转换为几何图形；下面的内置示例现在就能用。</span></div><a class="btn btn--primary btn--sm" href="#/settings">去配置 AI</a></div>';
+    } else if (!visionReady) {
+      statusHTML = '<div class="geo-status geo-status--warn"><div><b>当前未开启看图识别</b><span>可以用文字条件作图；如果要上传题目照片，请到设置勾选“让模型直接看图”。</span></div><a class="btn btn--ghost btn--sm" href="#/settings">开启看图</a></div>';
+    } else {
+      statusHTML = '<div class="geo-status geo-status--ready"><div><b>AI 作图已就绪</b><span>模型：' + esc(state.settings.model) + '。支持文字条件和题目照片，立体几何会自动生成 3D 图形。</span></div><span class="badge badge--green">文字 + 图片</span></div>';
+    }
+    return '<div class="container container-page" id="geometry-root">' +
+      '<div class="page-head"><div><div class="page-title">几何作图实验室</div><div class="page-sub">输入题目条件或拍下题目照片，自动生成平面几何图或立体几何图。2D 图可平移、缩放；3D 图可拖动旋转、显示隐藏虚线并导出 PNG。</div></div>' +
+        '<a class="btn btn--ghost btn--sm" href="#/diagnose">' + ICONS.diagnose + ' 去思路诊断</a>' +
+      '</div>' +
+      statusHTML +
+      '<div class="graph-layout geo-layout">' +
+        '<section class="graph-main">' +
+          '<div class="graph-card geo-canvas-card">' +
+            '<div class="graph-toolbar geo-top-toolbar">' +
+              '<div class="geo-canvas-heading"><span class="badge badge--brand" id="geo-dimension-badge">' + (spec && spec.dimension === '3d' ? '立体几何 · 3D' : '平面几何 · 2D') + '</span>' +
+                '<b id="geo-canvas-title">' + esc(spec ? spec.title : '几何图形') + '</b></div>' +
+              '<div class="graph-tip" id="geo-interaction-tip">' + (spec && spec.dimension === '3d' ? '拖动旋转 · 滚轮/双指缩放 · 双击复位' : '拖动平移 · 滚轮/双指缩放 · 双击复位') + '</div>' +
+            '</div>' +
+            '<div class="geo-canvas-wrap" id="geo-wrap"><canvas id="geo-canvas" aria-label="几何图形"></canvas></div>' +
+            '<div class="geo-controls">' +
+              '<div class="geo-control-group">' +
+                '<button type="button" class="btn btn--ghost btn--sm is-active" data-geo-control="grid">网格</button>' +
+                '<button type="button" class="btn btn--ghost btn--sm is-active" data-geo-control="labels">点标签</button>' +
+                '<button type="button" class="btn btn--ghost btn--sm" data-geo-control="reset">重置视图</button>' +
+              '</div>' +
+              '<div class="geo-control-group">' +
+                '<button type="button" class="btn btn--ghost btn--sm" data-geo-control="rotate-left" data-geo-only="3d">↺ 左转</button>' +
+                '<button type="button" class="btn btn--ghost btn--sm" data-geo-control="rotate-right" data-geo-only="3d">↻ 右转</button>' +
+                '<button type="button" class="btn btn--primary btn--sm" data-geo-control="export">保存 PNG</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div id="geo-info">' + renderGeometryInfo(g.result) + '</div>' +
+        '</section>' +
+        '<aside class="graph-panel geo-panel">' +
+          '<div class="box">' +
+            '<div class="box-title">📐 AI 条件作图</div>' +
+            '<div class="box-desc">写清点、线、面的位置关系，或上传题目照片。立体题会自动按 3D 坐标生成可旋转图形。</div>' +
+            '<div class="form-field" style="margin-top:14px">' +
+              '<div class="field-label">题目条件 <small>可输入文字或只上传图片</small></div>' +
+              '<textarea class="textarea geo-textarea" id="geo-problem-text" placeholder="例：在正方体 ABCD-A₁B₁C₁D₁ 中，E 为棱 CC₁ 的中点，连接 AE、BE。">' + esc(g.text) + '</textarea>' +
+            '</div>' +
+            '<div class="geo-upload-zone">' +
+              '<div class="geo-upload-copy"><b>题目照片（选填）</b><span>最多 2 张，自动压缩；仅本次作图使用</span></div>' +
+              '<div class="upload-actions">' +
+                '<label class="btn btn--ghost btn--sm">' + ICONS.camera + ' 拍照<input type="file" id="geo-camera" accept="image/*" capture="environment" hidden' + (g.busy ? ' disabled' : '') + '></label>' +
+                '<label class="btn btn--ghost btn--sm">' + ICONS.upload + ' 相册<input type="file" id="geo-gallery" accept="image/*" multiple hidden' + (g.busy ? ' disabled' : '') + '></label>' +
+              '</div>' +
+              (previews ? '<div class="preview-row geo-preview-row">' + previews + '</div>' : '') +
+            '</div>' +
+            '<div class="form-field" style="margin-top:14px;margin-bottom:0">' +
+              '<div class="field-label">几何类型</div>' +
+              '<div class="chip-row">' + dims.map(function (d) {
+                return '<button type="button" class="chip' + (g.dimension === d[0] ? ' is-active' : '') + '" data-action="geo-dimension" data-value="' + d[0] + '">' + d[1] + '</button>';
+              }).join('') + '</div>' +
+            '</div>' +
+            (g.error ? '<div class="geo-inline-error">' + esc(g.error) + '</div>' : '') +
+            '<div class="btn-row geo-submit-row">' +
+              (aiReady
+                ? '<button type="button" class="btn btn--primary geo-main-btn" data-action="run-geometry"' + (g.busy ? ' disabled' : '') + '>' + ICONS.sparkles + ' ' + (g.busy ? '正在根据条件作图…' : '根据条件生成图形') + '</button>'
+                : '<a class="btn btn--primary geo-main-btn" href="#/settings">配置 AI 后自动作图</a>') +
+              '<button type="button" class="btn btn--ghost" data-action="geo-reset"' + (g.busy ? ' disabled' : '') + '>清空重填</button>' +
+            '</div>' +
+            '<div class="hint">AI 会将条件转换为坐标和图形数据，再由本地引擎绘制。长度、角度等数值请结合原题核对；立体题的虚线表示被遮挡的棱或底面曲线。</div>' +
+          '</div>' +
+          '<div class="box">' +
+            '<div class="box-title">✨ 内置示例 <span class="badge badge--muted">离线可用</span></div>' +
+            '<div class="box-desc">点一下即可生成标准图形，也可以把题目文字改掉后再让 AI 重画。</div>' +
+            '<div class="geo-presets">' + presets.map(function (p, i) {
+              return '<button type="button" class="chip" data-action="geo-preset" data-index="' + i + '">' + esc(p.name) + '</button>';
+            }).join('') + '</div>' +
+          '</div>' +
+          '<div class="box">' +
+            '<div class="box-title">🖱 操作说明</div>' +
+            '<div class="box-desc">平面图：拖动平移，滚轮或双指缩放。立体图：拖动旋转视角，点“左转 / 右转”快速转动；虚线表示被遮挡的部分。点击“保存 PNG”可把当前视角导出为图片。</div>' +
+          '</div>' +
+        '</aside>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function bindGeometry() {
+    const root = document.getElementById('geometry-root');
+    if (!root || !window.GeometryTool) return;
+    try {
+      const presets = window.GeometryTool.presets || [];
+      const initial = state.geometry.result && state.geometry.result.spec
+        ? state.geometry.result.spec
+        : (presets[0] ? presets[0].spec : null);
+      if (!state.geometry.result && presets[0]) {
+        state.geometry.result = { source: 'preset', presetIndex: 0, spec: presets[0].spec, createdAt: Date.now() };
+        state.geometry.text = state.geometry.text || presets[0].problem;
+      }
+      geometryInstance = window.GeometryTool.mount(root, initial);
+    } catch (e) {
+      console.error(e);
+      state.geometry.error = '几何绘图引擎初始化失败：' + (e && e.message ? e.message : '未知错误');
+      toast(state.geometry.error, 'error');
+    }
+    const cam = document.getElementById('geo-camera');
+    const gal = document.getElementById('geo-gallery');
+    function onChange(e) {
+      const files = Array.prototype.slice.call(e.target.files || []);
+      e.target.value = '';
+      addGeometryImages(files);
+    }
+    if (cam) cam.addEventListener('change', onChange);
+    if (gal) gal.addEventListener('change', onChange);
+    const ta = document.getElementById('geo-problem-text');
+    if (ta) ta.addEventListener('input', function () { state.geometry.text = ta.value; });
+    const imgs = document.querySelectorAll('.geo-preview-img');
+    Array.prototype.forEach.call(imgs, function (img) {
+      img.addEventListener('click', function () { openLightbox(img.src); });
+    });
+  }
+
+  async function addGeometryImages(fileList) {
+    if (state.geometry.busy) return;
+    const files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+      return f && f.type && f.type.indexOf('image/') === 0;
+    });
+    if (!files.length) { toast('请选择图片文件', 'error'); return; }
+    if (!state.geometry.images.length && state.geometry.result && state.geometry.result.source === 'preset') {
+      const presets = (window.GeometryTool && window.GeometryTool.presets) || [];
+      const preset = presets[state.geometry.result.presetIndex || 0];
+      if (preset && state.geometry.text.trim() === preset.problem.trim()) state.geometry.text = '';
+    }
+    const remain = 2 - state.geometry.images.length;
+    if (remain <= 0) { toast('题目照片最多上传 2 张', 'error'); return; }
+    for (let i = 0; i < files.length && i < remain; i++) {
+      try {
+        const dataUrl = await compressImage(files[i], 1600, 0.84);
+        state.geometry.images.push(dataUrl);
+      } catch (e) {
+        toast('有一张图片处理失败', 'error');
+      }
+    }
+    if (files.length > remain) toast('题目照片最多 2 张，已保留前 ' + remain + ' 张', 'error');
+    render();
+  }
+
+  function loadGeometryPreset(index) {
+    if (state.geometry.busy) return;
+    const presets = (window.GeometryTool && window.GeometryTool.presets) || [];
+    const p = presets[index];
+    if (!p) return;
+    state.geometry.text = p.problem;
+    state.geometry.images = [];
+    state.geometry.dimension = 'auto';
+    state.geometry.error = '';
+    state.geometry.busy = false;
+    state.geometry.result = { source: 'preset', presetIndex: index, spec: p.spec, createdAt: Date.now() };
+    render();
+    toast('已载入示例：' + p.name, 'ok');
+  }
+
+  function resetGeometry() {
+    if (state.geometry.busy) return;
+    state.geometry = emptyGeometry();
+    render();
+    toast('已恢复默认示例', 'ok');
+  }
+
+  async function callGeometryAI(snapshot) {
+    const s = state.settings;
+    const dimensionRule = snapshot.dimension === '3d'
+      ? '用户已指定这是立体几何题，dimension 必须是 "3d"，所有点都必须给出 x、y、z，z 轴竖直向上。'
+      : (snapshot.dimension === '2d'
+        ? '用户已指定这是平面几何题，dimension 必须是 "2d"，只需 x、y 坐标，z 可省略。'
+        : '请自行判断：涉及空间点线面、棱柱、棱锥、圆柱、圆锥、球、异面直线、二面角等必须输出 "3d"；其余平面图形输出 "2d"。');
+    const systemPrompt = [
+      '你是一位擅长把高中数学几何条件转成精确作图数据的高级数学老师。你的输出会直接交给本地 Canvas 几何引擎绘制，不是画 ASCII 图。',
+      '任务：阅读题目文字和图片，提取几何对象与位置关系，计算一套自洽的坐标，然后只输出一个 JSON 对象。',
+      '核心规则：',
+      '1. ' + dimensionRule,
+      '2. 图形首先要忠实反映拓扑关系和题目条件，其次尽量满足长度、角度和数据。给出的边长、角度、垂直、平行、中点、相切等条件必须在坐标中尽量准确；普通示意图可适当放大以免重叠。',
+      '3. 每个几何点必须出现在 points 中，并具有唯一 id。所有 objects 只能通过 id 引用点。坐标使用普通十进制数字，不要输出表达式。',
+      '4. 平面几何：x 轴向右、y 轴向上。立体几何：z 轴向上，x、y 为水平底面坐标；必须真正计算三维坐标，不能把所有点的 z 都写成 0。',
+      '5. 立体图形必须输出足够的三维数据：棱柱/棱锥输出全部顶点、face 和 segment；圆柱/圆锥输出底面/顶面 circle3d 与母线 segment；球可用 circle3d 输出轮廓和表示大圆的圆。圆柱/圆锥底面用 style="auto" 让引擎自动分虚实，被遮挡的棱用 "dashed"，可见线用 "solid"，辅助线用 "auxiliary"。',
+      '6. 2D 中可用的对象 type：segment、vector、line、ray、polygon、circle、angle、arc。',
+      '7. 3D 中可用：segment、vector、face、polygon、circle3d、angle。face 只负责半透明填充，segment 负责棱或线；不要用 polygon 代替整套边。',
+      '8. 不要输出任何不在图中的无关对象，不要重复画同一条棱。有多个小问时，画出题干最核心的公共图形；若条件不足或存在歧义，选择最合理画法，并在 warnings 中说明。',
+      '9. 语言用简体中文，不要在 JSON 中使用 LaTeX；字符串中的数学式用普通文本。只输出 JSON，不要代码块和解释。',
+      'JSON 结构：',
+      '{',
+      '  "dimension": "2d|3d",',
+      '  "title": "图形标题",',
+      '  "given": ["题目条件1", "题目条件2"],',
+      '  "notes": ["辅助线或虚线含义说明"],',
+      '  "warnings": ["条件不唯一或近似作图说明，可为空数组"],',
+      '  "points": [',
+      '    {"id":"A","name":"A","x":0,"y":0,"z":0,"kind":"given|derived|auxiliary","showLabel":true,"labelPos":"top-right|top-left|bottom-right|bottom-left|right|left"}',
+      '  ],',
+      '  "objects": [',
+      '    {"type":"segment","from":"A","to":"B","style":"solid|dashed|auxiliary","color":"#174f5a","label":""},',
+      '    {"type":"line","through":["A","B"],"style":"solid"},',
+      '    {"type":"polygon","points":["A","B","C"],"fill":"#8fc8cf","opacity":0.12},',
+      '    {"type":"circle","center":"O","radius":3,"fill":"#8fc8cf","opacity":0.12},',
+      '    {"type":"circle3d","center":"O","plane":"xy","radius":2,"style":"solid|dashed|auto","fill":"#8fc8cf","opacity":0.12},',
+      '    {"type":"face","points":["A","B","C","D"],"fill":"#5fb3bf","opacity":0.1},',
+      '    {"type":"angle","points":["A","B","C"],"right":false,"value":"60°"}',
+      '  ]',
+      '}',
+      '说明：circle 也可用 through 指定圆上一点而非 radius；circle3d 的 plane 可为 "xy"、"xz"、"yz"，其中 style="auto" 会自动把靠前的半圈画实线、靠后的半圈画虚线，适合圆柱或圆锥底面。3D 中 angle 一般只用于标注直角，格式为 points:[边的端点1, 顶点, 边的端点2]。'
+    ].join('\n');
+
+    const problemText = (snapshot.text || '').trim();
+    const imgs = snapshot.images || [];
+    const useVision = !!s.vision && imgs.length > 0;
+    const imageNote = useVision
+      ? '已附上 ' + imgs.length + ' 张题目图片，请先准确读题，再转换图形。'
+      : '本次没有发送图片，请只依据文字条件作图。';
+    const userText = [
+      imageNote,
+      '',
+      '用户指定类型：' + (snapshot.dimension === '3d' ? '立体几何 3D' : (snapshot.dimension === '2d' ? '平面几何 2D' : '自动判断')),
+      '',
+      '题目：',
+      problemText || '（题目在图片中，请识别所有几何条件）',
+      '',
+      '请严格按系统要求只输出 JSON。'
+    ].join('\n');
+    let content = userText;
+    if (useVision) {
+      content = [{ type: 'text', text: userText }];
+      imgs.forEach(function (img) { content.push({ type: 'image_url', image_url: { url: img } }); });
+    }
+    const raw = await requestAI(systemPrompt, content, 0.1);
+    const parsed = extractJson(raw);
+    if (!parsed || typeof parsed !== 'object') throw new Error('AI 没有返回合法的图形数据，请重试或把条件写得更明确');
+    if (snapshot.dimension === '2d' || snapshot.dimension === '3d') parsed.dimension = snapshot.dimension;
+    const normalized = window.GeometryTool.normalize(parsed, snapshot.dimension === '3d' ? '3d' : '2d');
+    if (!normalized.points.length || !normalized.objects.length) throw new Error('AI 返回的数据里没有可绘制的点或线，请补充题目条件后重试');
+    return {
+      source: 'ai',
+      createdAt: Date.now(),
+      model: s.model,
+      spec: {
+        dimension: normalized.dimension,
+        title: normalized.title,
+        given: normalized.given,
+        notes: normalized.notes,
+        warnings: normalized.warnings,
+        points: normalized.points,
+        objects: normalized.objects
+      }
+    };
+  }
+
+  async function runGeometry() {
+    const g = state.geometry;
+    if (g.busy) return;
+    const text = (g.text || '').trim();
+    if (!text && !g.images.length) { toast('请输入题目条件或上传题目照片', 'error'); return; }
+    if (!hasAI()) {
+      toast('请先配置 AI 接口和 API Key', 'error');
+      location.hash = '#/settings';
+      return;
+    }
+    if (!state.settings.vision && g.images.length && !text) {
+      const msg = '当前模型未开启看图：请到设置勾选“让模型直接看图”，或把题目条件输入成文字后再作图。';
+      g.error = msg;
+      render();
+      toast(msg, 'error');
+      return;
+    }
+    const snapshot = { text: text, images: g.images.slice(), dimension: g.dimension };
+    g.busy = true;
+    g.error = '';
+    render();
+    let ok = false;
+    try {
+      g.result = await callGeometryAI(snapshot);
+      ok = true;
+      toast(g.result.spec.dimension === '3d' ? '立体图形已生成，可拖动旋转' : '平面几何图形已生成', 'ok');
+    } catch (err) {
+      console.error(err);
+      g.error = friendlyAIError(err);
+      toast('作图失败：' + g.error, 'error');
+    } finally {
+      g.busy = false;
+      render();
+      if (ok) {
+        const el = document.getElementById('geo-wrap');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }
+
   /* ================= 错题本列表 ================= */
   function wrongMatches(w) {
     const q = state.wrongQuery.toLowerCase();
@@ -673,6 +1050,7 @@
     const isProblem = kind === 'problem';
     const images = isProblem ? state.diagnose.problemImages : state.diagnose.draftImages;
     const text = isProblem ? state.diagnose.problemText : state.diagnose.draftText;
+    const locked = state.diagnose.busy || !!state.diagnose.detailBusy;
     const previews = diagnosePreviewHTML(images, kind, isProblem ? '题目图片' : '草稿图片');
     return '<section class="diag-panel">' +
       '<div class="diag-panel-head">' +
@@ -686,10 +1064,10 @@
         '<div class="diag-upload-sub">最多 3 张，自动压缩；图片不会长期保存</div>' +
         '<div class="upload-actions">' +
           '<label class="btn btn--primary btn--sm">' + ICONS.camera + ' 拍照' +
-            '<input type="file" id="diag-' + kind + '-camera" accept="image/*" capture="environment" hidden' + (state.diagnose.busy ? ' disabled' : '') + '>' +
+            '<input type="file" id="diag-' + kind + '-camera" accept="image/*" capture="environment" hidden' + (locked ? ' disabled' : '') + '>' +
           '</label>' +
           '<label class="btn btn--ghost btn--sm">' + ICONS.upload + ' 从相册选择' +
-            '<input type="file" id="diag-' + kind + '-gallery" accept="image/*" multiple hidden' + (state.diagnose.busy ? ' disabled' : '') + '>' +
+            '<input type="file" id="diag-' + kind + '-gallery" accept="image/*" multiple hidden' + (locked ? ' disabled' : '') + '>' +
           '</label>' +
         '</div>' +
         (previews ? '<div class="preview-row diag-preview-row">' + previews + '</div>' : '') +
@@ -697,12 +1075,13 @@
       '<label class="field-label diag-text-label" for="diag-' + kind + '-text">' + (isProblem ? '题目文字补充（选填）' : '草稿文字补充（选填）') + '</label>' +
       '<textarea class="textarea diag-textarea" id="diag-' + kind + '-text" placeholder="' +
         (isProblem ? '可补充关键条件或公式，避免图片识别歧义。' : '可补充关键步骤。纯文本模型必须在这里填写草稿思路。') +
-      '"' + (state.diagnose.busy ? ' disabled' : '') + '>' + esc(text) + '</textarea>' +
+      '"' + (locked ? ' disabled' : '') + '>' + esc(text) + '</textarea>' +
     '</section>';
   }
 
   function viewDiagnose() {
     const d = state.diagnose;
+    const locked = d.busy || !!d.detailBusy;
     const aiReady = hasAI();
     const visionReady = aiReady && !!state.settings.vision;
     let statusHTML = '';
@@ -731,9 +1110,9 @@
         '<div class="diag-submit-copy"><b>开始批改我的思路</b><span>' + submitHint + '</span></div>' +
         '<div class="diag-submit-actions">' +
           (aiReady
-            ? '<button type="button" class="btn btn--primary btn--lg" data-action="run-diagnose"' + (d.busy ? ' disabled' : '') + '>' + ICONS.sparkles + ' ' + (d.busy ? '正在诊断…' : '开始诊断') + '</button>'
+            ? '<button type="button" class="btn btn--primary btn--lg" data-action="run-diagnose"' + (locked ? ' disabled' : '') + '>' + ICONS.sparkles + ' ' + (d.busy ? '正在诊断…' : (d.detailBusy ? '正在细化讲解…' : '开始诊断')) + '</button>'
             : '<a class="btn btn--primary btn--lg" href="#/settings">去配置 AI</a>') +
-          '<button type="button" class="btn btn--ghost" data-action="diag-clear"' + (d.busy ? ' disabled' : '') + '>清空重填</button>' +
+          '<button type="button" class="btn btn--ghost" data-action="diag-clear"' + (locked ? ' disabled' : '') + '>清空重填</button>' +
         '</div>' +
       '</div>' +
       '<div class="diag-privacy">🔒 只有点击“开始诊断”时，题目和草稿（已开启看图时含压缩图片）才会发送到你设置的 API 地址；本站没有服务器，也不会保存本次草稿。</div>' +
@@ -793,13 +1172,104 @@
   }
 
   function clearDiagnose() {
-    if (state.diagnose.busy) return;
+    if (state.diagnose.busy || state.diagnose.detailBusy) return;
     const hasContent = state.diagnose.problemImages.length || state.diagnose.draftImages.length ||
       state.diagnose.problemText.trim() || state.diagnose.draftText.trim() || state.diagnose.result;
     if (hasContent && !window.confirm('确定清空已上传的题目、草稿和诊断结果吗？')) return;
     state.diagnose = emptyDiagnose();
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function detailMeta(level) {
+    level = parseInt(level, 10);
+    return DETAIL_LEVELS[Math.max(0, Math.min(2, level - 1))] || DETAIL_LEVELS[0];
+  }
+
+  function detailLevelInstruction(level) {
+    if (level === 2) {
+      return '目标细致等级 2（更详细）：保留原解法的每一步主线，并在关键步骤中补全“为什么这样做、用了什么定义/公式/条件、省略了哪些中间计算”。公式代入要写到学生能顺着算出来，但不能改变原思路或最终答案。';
+    }
+    return '目标细致等级 3（超细致逐步版）：请像面对面辅导一样极有耐心地完整展开，不默认学生已经懂。每一个关键变形都要拆成小步，建议 6-14 条步骤；每条尽量写清“要做什么—依据是什么—具体怎么算/怎么变形—得到什么”。补充必要的前置公式、条件为什么成立、移项/配方/代入/约分的中间过程、容易漏掉的限制，并在结尾核验答案。禁止用“显然、易得、同理”跳过关键过程。';
+  }
+
+  function detailLevelControlHTML(action, id, currentLevel, busyLevel, versions) {
+    currentLevel = parseInt(currentLevel, 10) || 1;
+    busyLevel = parseInt(busyLevel, 10) || 0;
+    versions = versions || {};
+    const current = detailMeta(currentLevel);
+    return '<div class="detail-depth-panel">' +
+      '<div class="detail-depth-head"><div><div class="detail-depth-title">还不明白？把过程继续讲细</div>' +
+        '<p>始终沿着原来的方法和答案展开，只增加解释、依据和中间步骤，不换解法。</p></div>' +
+        '<span class="badge badge--core">当前：' + esc(current.name) + '</span></div>' +
+      '<div class="detail-depth-grid">' + DETAIL_LEVELS.map(function (item) {
+        const active = item.level === currentLevel;
+        const generated = !!versions[String(item.level)];
+        const working = busyLevel === item.level;
+        const cls = 'detail-level-card' + (active ? ' is-active' : '') + (generated ? ' is-generated' : '');
+        return '<button type="button" class="' + cls + '" data-action="' + esc(action) + '" data-id="' + esc(id) + '" data-level="' + item.level + '"' +
+          ' aria-pressed="' + (active ? 'true' : 'false') + '"' + (busyLevel ? ' disabled' : '') + '>' +
+          '<span class="detail-level-num">L' + item.level + '</span>' +
+          '<span class="detail-level-copy"><b>' + esc(item.name) + '</b><small>' + esc(item.desc) + '</small></span>' +
+          '<span class="detail-level-state">' + (working ? '正在展开…' : (active ? '当前展示' : (generated ? '已生成 · 可切换' : '点击展开'))) + '</span>' +
+        '</button>';
+      }).join('') + '</div>' +
+      '<div class="detail-depth-foot">' + (busyLevel
+        ? '正在把第 ' + busyLevel + ' 档的推导逐项展开，请稍候…'
+        : '建议先看“更详细”；如果仍卡在某一步，再切到“超细致逐步版”。已生成档位可自由切换。') + '</div>' +
+    '</div>';
+  }
+
+  function ensureDiagnosisVersions(result) {
+    if (!result) return null;
+    if (!result.solutionVersions || typeof result.solutionVersions !== 'object') result.solutionVersions = {};
+    if (!result.detailLevel) result.detailLevel = 1;
+    if (!result.solutionVersions['1'] && (result.solutionSteps || []).length) {
+      result.solutionVersions['1'] = {
+        methodNote: result.methodNote || '',
+        solutionSteps: (result.solutionSteps || []).slice(),
+        answer: result.answer || '',
+        checkpoint: result.checkpoint || ''
+      };
+    }
+    return result;
+  }
+
+  function applyDiagnosisVersion(result, level) {
+    const version = result && result.solutionVersions && result.solutionVersions[String(level)];
+    if (!version) return false;
+    result.detailLevel = level;
+    result.methodNote = version.methodNote || '';
+    result.solutionSteps = (version.solutionSteps || []).slice();
+    result.answer = version.answer || '';
+    result.checkpoint = version.checkpoint || '';
+    return true;
+  }
+
+  function wrongExplanationVersion(exp) {
+    return {
+      steps: (exp.steps || []).slice(),
+      answer: exp.answer || '',
+      tips: exp.tips || ''
+    };
+  }
+
+  function ensureWrongExplanationVersions(exp) {
+    if (!exp) return null;
+    if (!exp.versions || typeof exp.versions !== 'object') exp.versions = {};
+    if (!exp.detailLevel) exp.detailLevel = 1;
+    if (!exp.versions['1']) exp.versions['1'] = wrongExplanationVersion(exp);
+    return exp;
+  }
+
+  function applyWrongExplanationVersion(exp, level) {
+    const version = exp && exp.versions && exp.versions[String(level)];
+    if (!version) return false;
+    exp.detailLevel = level;
+    exp.steps = (version.steps || []).slice();
+    exp.answer = version.answer || '';
+    exp.tips = version.tips || '';
+    return true;
   }
 
   function normalizeDiagVerdict(value) {
@@ -924,12 +1394,132 @@
     if (!parsed) {
       return { source: 'ai', createdAt: Date.now(), verdict: 'unclear', raw: String(raw || '') };
     }
-    return normalizeDiagnosisResult(parsed);
+    const result = normalizeDiagnosisResult(parsed);
+    ensureDiagnosisVersions(result);
+    return result;
+  }
+
+  async function expandDiagnosisAI(snapshot, targetLevel, previous, result) {
+    const s = state.settings;
+    const systemPrompt = [
+      '你是一位极其耐心、擅长把高中数学推导拆到每一步的高中数学老师。',
+      '学生已经看过给出的“已有讲解”，但仍然不明白。请严格在已有讲解的同一方法、同一结论上继续细化，不能换解法、不能改答案。',
+      detailLevelInstruction(targetLevel),
+      '必须遵守：',
+      '1. 已有讲解若是“沿用学生思路”，继续沿用，不得切换方法；若是“修正后沿用”，只修原来的关键错误，然后继续原方法。',
+      '2. 不得删掉原解答中的重要步骤，不得给出与已有讲解矛盾的结论。',
+      '3. 最终答案保持已有答案不变。新增内容主要用于解释依据、补全中间代数变形和说明为什么这样做。',
+      '4. 数学表达式用纯文本线性写法（如 x^2、a/b、√(...)、f(x)），不要 LaTeX。',
+      '5. 只输出一个 JSON 对象，不要代码块和额外文字：',
+      '{',
+      '  "methodNote": "说明本次仍沿用什么方法、细化到什么程度",',
+      '  "solutionSteps": ["第1步：做什么；依据；具体计算；结果", "第2步：……"],',
+      '  "answer": "保持原答案",',
+      '  "checkpoint": "适合当前细致度的检查提醒"',
+      '}'
+    ].join('\n');
+    const problemText = (snapshot.problemText || '').trim();
+    const draftText = (snapshot.draftText || '').trim();
+    const pImgs = snapshot.problemImages || [];
+    const dImgs = snapshot.draftImages || [];
+    const useVision = !!s.vision && (pImgs.length + dImgs.length > 0);
+    const previousForPrompt = {
+      verdict: result.verdict,
+      methodMode: result.methodMode,
+      methodNote: previous.methodNote || '',
+      solutionSteps: previous.solutionSteps || [],
+      answer: previous.answer || '',
+      checkpoint: previous.checkpoint || ''
+    };
+    const imageNote = useVision
+      ? '图片顺序：前 ' + pImgs.length + ' 张是题目图片，后 ' + dImgs.length + ' 张是学生草稿图片。'
+      : '本次没有发送图片。';
+    const userText = [
+      imageNote,
+      '',
+      '原题文字：' + (problemText || '（见题目图片）'),
+      '',
+      '学生草稿/思路文字：' + (draftText || '（见草稿图片）'),
+      '',
+      '已有讲解（必须在此基础上细化，不得换方法、不得改答案）：',
+      JSON.stringify(previousForPrompt),
+      '',
+      '请按目标细致等级 ' + targetLevel + ' 展开，只输出 JSON。'
+    ].join('\n');
+    let content = userText;
+    if (useVision) {
+      content = [{ type: 'text', text: userText }];
+      pImgs.forEach(function (img) { content.push({ type: 'image_url', image_url: { url: img } }); });
+      dImgs.forEach(function (img) { content.push({ type: 'image_url', image_url: { url: img } }); });
+    }
+    const raw = await requestAI(systemPrompt, content, 0.12);
+    const parsed = extractJson(raw);
+    if (!parsed || typeof parsed !== 'object') throw new Error('AI 没有返回合法的细化讲解，请再点一次重试');
+    let steps = normalizeDiagList(parsed.solutionSteps);
+    if (!steps.length) steps = normalizeDiagList(parsed.steps);
+    if (!steps.length && parsed.solution) {
+      steps = String(parsed.solution).split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    }
+    if (!steps.length) throw new Error('AI 返回的细化步骤为空，请再点一次重试');
+    return {
+      methodNote: String(parsed.methodNote || previous.methodNote || '').trim(),
+      solutionSteps: steps,
+      answer: previous.answer || '',
+      checkpoint: String(parsed.checkpoint || previous.checkpoint || '').trim()
+    };
+  }
+
+  async function changeDiagnosisDetail(targetLevel) {
+    const d = state.diagnose;
+    const result = d.result;
+    if (!result || d.busy || d.detailBusy) return;
+    ensureDiagnosisVersions(result);
+    targetLevel = parseInt(targetLevel, 10);
+    if ([1, 2, 3].indexOf(targetLevel) < 0) return;
+    if (result.solutionVersions[String(targetLevel)]) {
+      applyDiagnosisVersion(result, targetLevel);
+      render();
+      toast('已切换到“' + detailMeta(targetLevel).name + '”', 'ok');
+      return;
+    }
+    if (!hasAI()) {
+      toast('继续展开讲解需要先配置 AI 接口', 'error');
+      return;
+    }
+    const currentLevel = parseInt(result.detailLevel, 10) || 1;
+    const previous = result.solutionVersions[String(currentLevel)] || {
+      methodNote: result.methodNote || '',
+      solutionSteps: (result.solutionSteps || []).slice(),
+      answer: result.answer || '',
+      checkpoint: result.checkpoint || ''
+    };
+    const snapshot = result.sourceSnapshot || {
+      problemText: d.problemText || '',
+      draftText: d.draftText || '',
+      problemImages: d.problemImages.slice(),
+      draftImages: d.draftImages.slice()
+    };
+    d.detailBusy = targetLevel;
+    render();
+    try {
+      const expanded = await expandDiagnosisAI(snapshot, targetLevel, previous, result);
+      result.solutionVersions[String(targetLevel)] = expanded;
+      applyDiagnosisVersion(result, targetLevel);
+      toast('已展开为“' + detailMeta(targetLevel).name + '”', 'ok');
+    } catch (err) {
+      console.error(err);
+      toast('细化失败：' + friendlyAIError(err), 'error');
+    } finally {
+      d.detailBusy = 0;
+      render();
+      const panel = document.querySelector('.detail-depth-panel');
+      if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   async function runDiagnosis() {
     const d = state.diagnose;
-    if (d.busy) return;
+    if (d.busy || d.detailBusy) return;
     const problemText = (d.problemText || '').trim();
     const draftText = (d.draftText || '').trim();
     const hasProblem = d.problemImages.length > 0 || !!problemText;
@@ -956,12 +1546,14 @@
       draftText: draftText
     };
     d.busy = true;
+    d.detailBusy = 0;
     d.error = '';
     d.result = null;
     render();
     let ok = false;
     try {
       const result = await callDiagnosisAI(snapshot);
+      result.sourceSnapshot = snapshot;
       d.result = result;
       ok = true;
       toast(result.verdict === 'unclear' ? 'AI 已返回结果，但部分内容不够清楚' : '思路诊断已完成', result.verdict === 'unclear' ? 'error' : 'ok');
@@ -987,6 +1579,7 @@
       incorrect: { cls: 'incorrect', icon: '×', label: '思路有误', title: '这里需要调整思路' },
       unclear: { cls: 'unclear', icon: '?', label: '信息不足', title: '暂时无法可靠判断' }
     }[result.verdict] || { cls: 'unclear', icon: '?', label: '待确认', title: '暂时无法可靠判断' };
+    ensureDiagnosisVersions(result);
 
     if (result.raw && !result.verdictReason) {
       return '<div class="detail-card diag-result-card" id="diagnose-result">' +
@@ -1044,6 +1637,9 @@
     const checkpointHTML = result.checkpoint
       ? '<div class="diag-checkpoint"><b>最后检查：</b>' + fmt(result.checkpoint) + '</div>'
       : '';
+    const detailHTML = (result.solutionSteps || []).length
+      ? detailLevelControlHTML('diag-detail-level', 'diagnose', result.detailLevel, state.diagnose.detailBusy, result.solutionVersions)
+      : '';
 
     return '<article class="detail-card diag-result-card" id="diagnose-result">' +
       '<div class="diag-result-head diag-result-head--' + meta.cls + '">' +
@@ -1058,9 +1654,10 @@
       errorHTML +
       solutionHTML +
       checkpointHTML +
+      detailHTML +
       '<div class="diag-result-actions">' +
-        '<button type="button" class="btn btn--primary btn--sm" data-action="diag-retry">修改后重新诊断</button>' +
-        '<button type="button" class="btn btn--ghost btn--sm" data-action="diag-clear">清空重来</button>' +
+        '<button type="button" class="btn btn--primary btn--sm" data-action="diag-retry"' + (state.diagnose.detailBusy ? ' disabled' : '') + '>修改后重新诊断</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-action="diag-clear"' + (state.diagnose.detailBusy ? ' disabled' : '') + '>清空重来</button>' +
       '</div>' +
     '</article>';
   }
@@ -1356,7 +1953,9 @@
   function viewWrongDetail(id) {
     const w = state.wrongs.find(function (x) { return x.id === id; });
     if (!w) return notFoundHTML('没有找到这道错题', '#/wrong', '返回错题本');
-    const busy = !!state.busyExplain[w.id];
+    const explainBusy = !!state.busyExplain[w.id];
+    const deepenLevel = state.busyDeepen[w.id] || 0;
+    const busy = explainBusy || !!deepenLevel;
     const gallery = (w.images || []).map(function (src) {
       return '<div class="gallery-item"><img src="' + esc(src) + '" alt="错题图片"></div>';
     }).join('');
@@ -1378,18 +1977,21 @@
           (w.text ? '<div class="detail-text">' + fmt(w.text) + '</div>' : '<div class="detail-text" style="color:var(--muted)">（仅上传了图片，没有输入文字题干）</div>') +
           (w.note ? '<div class="detail-note">备注：' + esc(w.note) + '</div>' : '') +
           '<div class="detail-actions">' +
-            '<button type="button" class="btn btn--primary" data-action="explain-wrong" data-id="' + esc(w.id) + '"' + (busy ? ' disabled' : '') + '>' + ICONS.sparkles + ' ' + (busy ? '正在生成…' : (hasAI() ? '生成 AI 讲解与变式' : '生成本地讲解与变式')) + '</button>' +
+            '<button type="button" class="btn btn--primary" data-action="explain-wrong" data-id="' + esc(w.id) + '"' + (busy ? ' disabled' : '') + '>' + ICONS.sparkles + ' ' + (explainBusy ? '正在生成…' : (deepenLevel ? '正在细化讲解…' : (hasAI() ? '生成 AI 讲解与变式' : '生成本地讲解与变式'))) + '</button>' +
             '<button type="button" class="btn btn--ghost" data-action="toggle-mastered" data-id="' + esc(w.id) + '">' + (mastered ? '标回待复习' : '✓ 标记已掌握') + '</button>' +
           '</div>' +
           '<div class="hint">' + (hasAI() ? '将调用你在设置中配置的 AI 接口分析题目。' : '当前未配置 AI：使用内置知识库匹配考点、例题与变式。可在“设置”中配置 AI 接口解锁看图分析。') + '</div>' +
         '</div>' +
-        '<div id="explain-wrap">' + (busy ? explanationLoadingHTML() : (w.explanation ? renderExplanation(w) : explanationEmptyHTML(w))) + '</div>' +
+        '<div id="explain-wrap">' + (busy ? explanationLoadingHTML(deepenLevel) : (w.explanation ? renderExplanation(w) : explanationEmptyHTML(w))) + '</div>' +
       '</div>' +
     '</div>';
   }
 
-  function explanationLoadingHTML() {
-    return '<div class="detail-card explain-card"><div class="loading-box"><span class="spinner"></span><span>' + (hasAI() ? 'AI 正在分析题目、定位考点并生成变式…' : '正在匹配知识卡与同类变式…') + '</span></div></div>';
+  function explanationLoadingHTML(deepenLevel) {
+    const msg = deepenLevel
+      ? 'AI 正在原解答基础上展开为“' + detailMeta(deepenLevel).name + '”，会补全公式依据和中间步骤…'
+      : (hasAI() ? 'AI 正在分析题目、定位考点并生成变式…' : '正在匹配知识卡与同类变式…');
+    return '<div class="detail-card explain-card"><div class="loading-box"><span class="spinner"></span><span>' + esc(msg) + '</span></div></div>';
   }
 
   function explanationEmptyHTML(w) {
@@ -1644,9 +2246,28 @@
     return msg;
   }
 
-  async function callAI(w) {
+  async function callAI(w, options) {
+    options = options || {};
+    const targetLevel = parseInt(options.detailLevel, 10) || 1;
+    const previous = options.previous || null;
+    const deep = !!previous && targetLevel > 1;
     const s = state.settings;
-    const systemPrompt = [
+    const systemPrompt = deep ? [
+      '你是一位极其耐心、擅长把高中数学推导拆到每一步的高中数学老师。',
+      '学生已经看过给出的“已有讲解”，但仍然不明白。请严格在已有解答的同一方法、同一结论上继续细化，不能换解法、不能改答案。',
+      detailLevelInstruction(targetLevel),
+      '必须遵守：',
+      '1. 保留原解答的主线和关键步骤，不得给出与原解答矛盾的结论。',
+      '2. 最终答案保持已有答案不变。',
+      '3. 每条步骤尽量写清“做什么—依据—具体怎么算/变形—结果”，不要用“显然、易得、同理”跳过关键过程。',
+      '4. 数学式子用纯文本线性写法（例如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块。',
+      '5. 只输出一个 JSON 对象，不要输出 JSON 以外的任何文字：',
+      '{',
+      '  "steps": ["第1步：做什么；依据；具体计算；结果", "第2步：……"],',
+      '  "answer": "保持原答案",',
+      '  "tips": "适合当前细致度的检查提醒"',
+      '}'
+    ].join('\n') : [
       '你是一位熟悉湖北新高考数学（新课标Ⅰ卷）的高三数学老师。',
       '你的任务是讲解学生上传的错题：定位考点、分析错因、给出严谨而分步的解答，并给出 2 道同考点的变式题。',
       '语言：简体中文。数学式子用纯文本线性写法（例如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块；系统会自动排成课本样式。',
@@ -1666,11 +2287,17 @@
     ].join('\n');
 
     const mod = MODULE_MAP[w.moduleId];
-    const userText = '错题内容：\n' + (w.text || '（题目在图片中，请先识别图片内容）') +
+    let userText = '错题内容：\n' + (w.text || '（题目在图片中，请先识别图片内容）') +
       '\n\n所属模块：' + (mod ? mod.title : '未知（请判断）') +
       '\n错因标签：' + ((w.errorTypes && w.errorTypes.length) ? w.errorTypes.join('、') : '未填写') +
-      '\n备注：' + (w.note || '无') +
-      '\n请按系统要求的 JSON 输出。';
+      '\n备注：' + (w.note || '无');
+    if (deep) {
+      userText += '\n\n已有讲解（必须在此基础上细化，不能改答案）：\n' +
+        JSON.stringify({ steps: previous.steps || [], answer: previous.answer || '', tips: previous.tips || '' }) +
+        '\n\n请按目标细致等级 ' + targetLevel + ' 展开，只输出 JSON。';
+    } else {
+      userText += '\n请按系统要求的 JSON 输出。';
+    }
 
     let content = userText;
     const useVision = !!s.vision && w.images && w.images.length > 0;
@@ -1681,14 +2308,15 @@
       });
     }
 
-    const raw = await requestAI(systemPrompt, content, 0.2);
+    const raw = await requestAI(systemPrompt, content, deep ? 0.12 : 0.2);
 
     const parsed = extractJson(raw);
-    if (parsed && (Array.isArray(parsed.steps) || parsed.errorAnalysis || parsed.analysis)) {
+    if (parsed && (Array.isArray(parsed.steps) || Array.isArray(parsed.solutionSteps) || parsed.errorAnalysis || parsed.analysis)) {
       let steps = Array.isArray(parsed.steps) ? parsed.steps.map(String) : [];
+      if (!steps.length && Array.isArray(parsed.solutionSteps)) steps = parsed.solutionSteps.map(String);
       if (!steps.length && parsed.solution) steps = String(parsed.solution).split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
       let variants = [];
-      if (Array.isArray(parsed.variants)) {
+      if (!deep && Array.isArray(parsed.variants)) {
         variants = parsed.variants.slice(0, 3).map(function (v) {
           return {
             question: String((v && v.question) || ''),
@@ -1707,15 +2335,16 @@
         points: points,
         errorAnalysis: String(parsed.errorAnalysis || parsed.analysis || ''),
         steps: steps,
-        answer: String(parsed.answer || ''),
+        answer: deep ? (previous.answer || '') : String(parsed.answer || ''),
         tips: String(parsed.tips || ''),
         variants: variants,
+        detailLevel: targetLevel,
         raw: ''
       };
     }
     return {
       source: 'ai', createdAt: Date.now(), moduleId: detectModule(w.text, mod ? mod.id : null),
-      points: [], errorAnalysis: '', steps: [], answer: '', tips: '', variants: [],
+      points: [], errorAnalysis: '', steps: [], answer: '', tips: '', variants: [], detailLevel: targetLevel,
       raw: String(raw)
     };
   }
@@ -1723,7 +2352,7 @@
   async function explainWrong(id, force) {
     const w = state.wrongs.find(function (x) { return x.id === id; });
     if (!w) return;
-    if (state.busyExplain[id]) return;
+    if (state.busyExplain[id] || state.busyDeepen[id]) return;
     if (!(w.text && w.text.trim()) && !(w.images && w.images.length)) { toast('这道错题没有题干，请先编辑补充', 'error'); return; }
     if (!force && w.explanation) return;
     state.busyExplain[id] = true;
@@ -1732,6 +2361,7 @@
       let exp;
       if (hasAI()) exp = await callAI(w);
       else exp = localExplain(w);
+      if (exp.source === 'ai' && !exp.raw) ensureWrongExplanationVersions(exp);
       w.explanation = exp;
       w.updatedAt = Date.now();
       if ((!w.moduleId || w.moduleId === 'auto' || w.moduleId === 'other') && exp.moduleId) w.moduleId = exp.moduleId;
@@ -1748,6 +2378,62 @@
     } finally {
       delete state.busyExplain[id];
       render();
+    }
+  }
+
+  async function deepenWrongExplanation(id, targetLevel) {
+    const w = state.wrongs.find(function (x) { return x.id === id; });
+    if (!w || !w.explanation) return;
+    if (state.busyExplain[id] || state.busyDeepen[id]) return;
+    const exp = w.explanation;
+    targetLevel = parseInt(targetLevel, 10);
+    if ([1, 2, 3].indexOf(targetLevel) < 0) return;
+    if (exp.source !== 'ai' || exp.raw) {
+      toast('当前是本地知识库讲解，配置 AI 接口后可继续按细致度展开', 'error');
+      return;
+    }
+    ensureWrongExplanationVersions(exp);
+    if (exp.versions[String(targetLevel)]) {
+      applyWrongExplanationVersion(exp, targetLevel);
+      w.updatedAt = Date.now();
+      try { await WrongDB.put(w); } catch (e) { /* 当前页面仍可切换 */ }
+      if (window.CloudSync) window.CloudSync.scheduleSync();
+      render();
+      toast('已切换到“' + detailMeta(targetLevel).name + '”', 'ok');
+      return;
+    }
+    if (!hasAI()) {
+      toast('继续展开讲解需要先配置 AI 接口', 'error');
+      return;
+    }
+    const currentLevel = parseInt(exp.detailLevel, 10) || 1;
+    const previous = exp.versions[String(currentLevel)] || wrongExplanationVersion(exp);
+    state.busyDeepen[id] = targetLevel;
+    render();
+    try {
+      const expanded = await callAI(w, { detailLevel: targetLevel, previous: previous });
+      if (!expanded.steps || !expanded.steps.length) throw new Error('AI 返回的细化步骤为空，请再试一次');
+      exp.versions[String(targetLevel)] = {
+        steps: expanded.steps.slice(),
+        answer: previous.answer || '',
+        tips: expanded.tips || previous.tips || ''
+      };
+      applyWrongExplanationVersion(exp, targetLevel);
+      w.updatedAt = Date.now();
+      await WrongDB.put(w);
+      const idx = state.wrongs.findIndex(function (x) { return x.id === id; });
+      if (idx >= 0) state.wrongs[idx] = w;
+      sortWrongs();
+      if (window.CloudSync) window.CloudSync.scheduleSync();
+      toast('已展开为“' + detailMeta(targetLevel).name + '”', 'ok');
+    } catch (err) {
+      console.error(err);
+      toast('细化失败：' + friendlyAIError(err), 'error');
+    } finally {
+      delete state.busyDeepen[id];
+      render();
+      const panel = document.querySelector('.detail-depth-panel');
+      if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
 
@@ -1805,7 +2491,10 @@
     const exp = w.explanation;
     const m = exp.moduleId && MODULE_MAP[exp.moduleId] ? MODULE_MAP[exp.moduleId] : null;
     const isAI = exp.source === 'ai';
+    const detailLevel = parseInt(exp.detailLevel, 10) || 1;
+    if (isAI && !exp.raw) ensureWrongExplanationVersions(exp);
     const srcBadge = isAI ? '<span class="badge badge--brand">AI 讲解</span>' : '<span class="badge badge--core">本地知识库讲解</span>';
+    const detailBadge = isAI && !exp.raw ? '<span class="badge badge--gold">讲解细致度：' + esc(detailMeta(detailLevel).name) + '</span>' : '';
     const modBadge = m ? '<span class="badge badge--must">' + esc(m.title) + '</span>' : '<span class="badge badge--muted">未匹配模块</span>';
     let body = '';
 
@@ -1813,12 +2502,14 @@
       body = '<div class="ai-raw">' + renderMarkdown(exp.raw) + '</div>';
     } else if (isAI) {
       const pts = (exp.points || []).map(function (p) { return '<span class="badge badge--core">' + fmt(p) + '</span>'; }).join('');
+      const stepTitle = detailLevel >= 3 ? '超细致逐步讲解' : (detailLevel === 2 ? '更详细的解答过程' : '详细解答');
       body += '<div class="explain-body">';
       if (pts) body += '<div><div class="explain-sub">考点定位</div><div class="detail-meta-row" style="margin-top:0">' + pts + '</div></div>';
       if (exp.errorAnalysis) body += '<div><div class="explain-sub">错因分析</div><div class="explain-paragraph">' + fmt(exp.errorAnalysis) + '</div></div>';
-      if (exp.steps && exp.steps.length) body += '<div><div class="explain-sub">详细解答</div>' + stepsHTML(exp.steps) + '</div>';
+      if (exp.steps && exp.steps.length) body += '<div><div class="explain-sub">' + stepTitle + '</div>' + stepsHTML(exp.steps) + '</div>';
       if (exp.answer) body += '<div class="answer-box"><b>答案：</b>' + fmt(exp.answer) + '</div>';
       if (exp.tips) body += pillHTML('trap', '⚠ 易错提醒', exp.tips);
+      body += detailLevelControlHTML('wrong-detail-level', w.id, detailLevel, state.busyDeepen[w.id] || 0, exp.versions || {});
       if (exp.variants && exp.variants.length) {
         body += '<div><div class="explain-sub">变式训练</div><div style="display:flex;flex-direction:column;gap:10px">' +
           exp.variants.map(function (v, i) { return variantCardHTML(v, i, true); }).join('') + '</div></div>';
@@ -1858,7 +2549,7 @@
     }
 
     return '<div class="detail-card explain-card" id="explain-card">' +
-      '<div class="explain-head"><h2>错题讲解与变式</h2>' + srcBadge + modBadge + '<span class="wrong-date" style="margin-left:auto">' + esc(fmtDate(exp.createdAt)) + '</span></div>' +
+      '<div class="explain-head"><h2>错题讲解与变式</h2>' + srcBadge + detailBadge + modBadge + '<span class="wrong-date" style="margin-left:auto">' + esc(fmtDate(exp.createdAt)) + '</span></div>' +
       body +
     '</div>';
   }
@@ -2018,12 +2709,12 @@
   function viewSettings() {
     const s = state.settings;
     return '<div class="container container-page">' +
-      '<div class="page-head"><div><div class="page-title">设置</div><div class="page-sub">云同步（Supabase）与 AI 接口都是可选项：不配置也能离线使用；配置后可跨手机、电脑同步错题与进度，或让大模型分析题目。</div></div></div>' +
+      '<div class="page-head"><div><div class="page-title">设置 <span class="badge badge--muted" style="vertical-align:5px">' + APP_VERSION + '</span></div><div class="page-sub">云同步（Supabase）与 AI 接口都是可选项：不配置也能离线使用；配置后可跨手机、电脑同步错题与进度，或让大模型分析题目。</div></div></div>' +
       '<div class="settings-grid">' +
         cloudBoxHTML() +
         '<div class="box">' +
-          '<div class="box-title">🤖 AI 讲解与思路诊断 <span class="badge ' + (hasAI() ? 'badge--green' : 'badge--muted') + '">' + (hasAI() ? '已配置' : '未配置 · 本地模式') + '</span></div>' +
-          '<div class="box-desc">支持任何 OpenAI 兼容的 <code>/chat/completions</code> 接口，用于错题讲解和“思路诊断”。思路诊断要读取手写草稿，请使用支持视觉的模型并勾选下方“让模型直接看图”。API Key 只保存在本机浏览器，不会发送到本站。</div>' +
+          '<div class="box-title">🤖 AI 讲解、诊断与作图 <span class="badge ' + (hasAI() ? 'badge--green' : 'badge--muted') + '">' + (hasAI() ? '已配置' : '未配置 · 本地模式') + '</span></div>' +
+          '<div class="box-desc">支持任何 OpenAI 兼容的 <code>/chat/completions</code> 接口，用于错题讲解、“思路诊断”和“几何条件作图”。手写草稿、题目照片和几何条件照片都需要读取图片，请使用支持视觉的模型并勾选下方“让模型直接看图”。API Key 只保存在本机浏览器，不会发送到本站。</div>' +
           '<div style="margin-top:16px">' +
             '<div class="form-field"><div class="field-label">API 地址</div><input class="input" id="set-url" type="url" value="' + esc(s.apiUrl) + '" placeholder="https://api.openai.com/v1"></div>' +
             '<div class="form-field"><div class="field-label">API Key</div><input class="input" id="set-key" type="password" value="' + esc(s.apiKey) + '" placeholder="sk-..." autocomplete="off"></div>' +
@@ -2060,6 +2751,8 @@
             '· 错题上传支持拍照/相册、最多 3 张图；OCR 文字识别需要联网且对公式识别有限，可以手动修改。<br>' +
             '· 不配置 AI 时：错题讲解用本地知识库匹配（知识卡 + 同类例题 + 变式题）；配置 AI 后可看图分析并现场生成新变式。<br>' +
             '· 思路诊断：分别上传题目与草稿。AI 会逐点核对草稿；正确时沿用你的方法继续解，错误时指出第一个关键问题并给出修正思路。手写草稿需使用支持看图的模型。<br>' +
+            '· 解析逐步细化：思路诊断和错题 AI 讲解都提供“标准讲解 / 更详细 / 超细致逐步版”三档；看不懂时可继续展开，严格沿用原方法与原答案，已生成档位可随时切换。<br>' +
+            '· 几何作图：输入或拍摄题目条件，AI 转换为坐标与图形数据，本地引擎绘制平面图或可旋转的 3D 立体图，支持显示隐藏虚线、缩放与保存 PNG。<br>' +
             '· 手机使用：用浏览器打开并“添加到主屏幕”，即可像 App 一样全屏使用。'
           '</div>' +
         '</div>' +
@@ -2161,6 +2854,7 @@
       case 'library': return { name: 'library' };
       case 'graph': return { name: 'graph' };
       case 'diagnose': return { name: 'diagnose' };
+      case 'geometry': return { name: 'geometry' };
       case 'module': return { name: 'module', id: decodeURIComponent(parts[1] || '') };
       case 'wrong': return parts[1] ? { name: 'wrongDetail', id: decodeURIComponent(parts[1]) } : { name: 'wrongList' };
       case 'upload': return { name: 'upload', editId: parts[1] ? decodeURIComponent(parts[1]) : null };
@@ -2178,6 +2872,10 @@
       try { graphInstance.destroy(); } catch (e) { /* ignore */ }
       graphInstance = null;
     }
+    if (geometryInstance) {
+      try { geometryInstance.destroy(); } catch (e) { /* ignore */ }
+      geometryInstance = null;
+    }
     const route = parseRoute();
     state.route = route;
     const key = location.hash || '#/home';
@@ -2191,6 +2889,7 @@
       case 'library': active = 'library'; content = viewLibrary(); bind = bindLibrary; break;
       case 'graph': active = 'graph'; content = viewGraph(); bind = bindGraph; break;
       case 'diagnose': active = 'diagnose'; content = viewDiagnose(); bind = bindDiagnose; break;
+      case 'geometry': active = 'geometry'; content = viewGeometry(); bind = bindGeometry; break;
       case 'module': active = 'library'; content = viewModule(route.id); break;
       case 'wrongList': active = 'wrong'; content = viewWrongList(); bind = bindWrongList; break;
       case 'wrongDetail': active = 'wrong'; content = viewWrongDetail(route.id); bind = bindWrongDetail; break;
@@ -2248,7 +2947,7 @@
         break;
       }
       case 'diag-remove-image': {
-        if (state.diagnose.busy) break;
+        if (state.diagnose.busy || state.diagnose.detailBusy) break;
         const kind = el.getAttribute('data-kind') === 'draft' ? 'draftImages' : 'problemImages';
         const idx = parseInt(el.getAttribute('data-index'), 10);
         if (!isNaN(idx)) state.diagnose[kind].splice(idx, 1);
@@ -2258,13 +2957,34 @@
       case 'diag-clear': clearDiagnose(); break;
       case 'run-diagnose': runDiagnosis(); break;
       case 'diag-retry': {
-        if (state.diagnose.busy) break;
+        if (state.diagnose.busy || state.diagnose.detailBusy) break;
         state.diagnose.result = null;
         state.diagnose.error = '';
         render();
         window.scrollTo({ top: 120, behavior: 'smooth' });
         break;
       }
+      case 'diag-detail-level': changeDiagnosisDetail(el.getAttribute('data-level')); break;
+      case 'geo-remove-image': {
+        if (state.geometry.busy) break;
+        const idx = parseInt(el.getAttribute('data-index'), 10);
+        if (!isNaN(idx)) state.geometry.images.splice(idx, 1);
+        render();
+        break;
+      }
+      case 'geo-dimension': {
+        if (state.geometry.busy) break;
+        state.geometry.dimension = el.getAttribute('data-value') || 'auto';
+        render();
+        break;
+      }
+      case 'run-geometry': runGeometry(); break;
+      case 'geo-preset': {
+        const idx = parseInt(el.getAttribute('data-index'), 10);
+        if (!isNaN(idx)) loadGeometryPreset(idx);
+        break;
+      }
+      case 'geo-reset': resetGeometry(); break;
       case 'toggle-errtype': {
         const type = el.getAttribute('data-type');
         const i = state.upload.errorTypes.indexOf(type);
@@ -2276,6 +2996,7 @@
       case 'run-ocr': runOCR(); break;
       case 'save-wrong': saveWrong(el.getAttribute('data-mode') || 'save'); break;
       case 'explain-wrong': explainWrong(el.getAttribute('data-id'), true); break;
+      case 'wrong-detail-level': deepenWrongExplanation(el.getAttribute('data-id'), el.getAttribute('data-level')); break;
       case 'toggle-mastered': toggleMastered(el.getAttribute('data-id')); break;
       case 'delete-wrong': deleteWrong(el.getAttribute('data-id')); break;
       case 'save-settings': saveSettings(); break;
@@ -2342,7 +3063,16 @@
     } catch (e) { /* fallback stays empty */ }
     initCloudSync();
     if ('serviceWorker' in navigator && /^https?:/i.test(location.protocol)) {
-      navigator.serviceWorker.register('./sw.js').catch(function () { /* ignore */ });
+      const hadController = !!navigator.serviceWorker.controller;
+      let swReloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || swReloaded) return;
+        swReloaded = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        if (reg && reg.update) reg.update().catch(function () { /* ignore */ });
+      }).catch(function () { /* ignore */ });
     }
   }
 

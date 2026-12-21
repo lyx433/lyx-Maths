@@ -1,7 +1,7 @@
 {
   "name": "数学通关 · 高考数学基础与错题本",
   "short_name": "数学通关",
-  "description": "高中数学基础知识、例题精讲、高考真题与变式、错题拍照上传、AI 思路诊断与讲解。",
+  "description": "高中数学基础知识、例题精讲、高考真题与变式、错题拍照上传、AI 思路诊断、几何条件作图与讲解。",
   "start_url": "./index.html#/home",
   "display": "standalone",
   "background_color": "#f5f2ea",

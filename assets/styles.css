@@ -156,9 +156,9 @@ p { margin: 0; }
 
 .bottomnav-inner {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   width: 100%;
-  max-width: 620px;
+  max-width: 680px;
   margin: 0 auto;
 }
 
@@ -920,6 +920,34 @@ details.reveal[open] > summary::before { transform: rotate(90deg); }
 .diagnose-banner-title { font-size: 20px; font-weight: 800; margin-top: 8px; }
 .diagnose-banner-desc { color: var(--muted); font-size: 14px; margin-top: 5px; line-height: 1.75; }
 
+.geometry-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 24px 26px;
+  border-radius: var(--radius-lg);
+  border: 1px solid #cfdfe8;
+  background:
+    radial-gradient(560px 190px at 90% 10%, rgba(106, 76, 147, 0.13), transparent 68%),
+    linear-gradient(120deg, #eef7fb, #f8f5fc);
+  box-shadow: var(--shadow-sm);
+}
+.geometry-banner > div { max-width: 760px; }
+.geometry-banner-badge {
+  display: inline-flex;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--violet-soft);
+  color: var(--violet);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.geometry-banner-title { font-size: 20px; font-weight: 800; margin-top: 8px; }
+.geometry-banner-desc { color: var(--muted); font-size: 14px; margin-top: 5px; line-height: 1.75; }
+
 .diag-setup {
   display: flex;
   align-items: center;
@@ -1136,6 +1164,184 @@ details.reveal[open] > summary::before { transform: rotate(90deg); }
   flex-wrap: wrap;
   padding: 18px 22px 20px;
 }
+
+.detail-depth-panel {
+  padding: 14px 15px;
+  border: 1px solid #d5e4e7;
+  border-radius: 14px;
+  background:
+    radial-gradient(460px 150px at 96% 0%, rgba(20, 128, 143, 0.1), transparent 70%),
+    linear-gradient(125deg, #f2fafb, #fffaf2);
+}
+.diag-result-card > .detail-depth-panel { margin: 16px 22px 0; }
+.detail-depth-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.detail-depth-title { font-size: 15px; font-weight: 800; color: var(--brand-3); }
+.detail-depth-head p { font-size: 12.8px; color: var(--muted); margin-top: 3px; line-height: 1.65; }
+.detail-depth-head .badge { flex: none; }
+.detail-depth-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.detail-level-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 11px 11px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink-2);
+  text-align: left;
+  transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s, background 0.18s;
+}
+.detail-level-card:hover:not([disabled]) { border-color: #a9cfd4; transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.detail-level-card.is-active {
+  border-color: var(--brand-2);
+  background: #edf8f9;
+  box-shadow: 0 0 0 2px rgba(20, 128, 143, 0.12);
+}
+.detail-level-card.is-generated:not(.is-active) { border-color: #c9e2d4; background: #f6fcf8; }
+.detail-level-card[disabled] { cursor: wait; opacity: 0.68; transform: none; }
+.detail-level-num {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 10.5px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+.detail-level-card.is-active .detail-level-num { background: var(--brand); color: #fff; }
+.detail-level-copy { display: block; min-width: 0; }
+.detail-level-copy b { display: block; font-size: 13.5px; color: var(--ink); }
+.detail-level-copy small { display: block; margin-top: 2px; font-size: 11.8px; line-height: 1.55; color: var(--muted); }
+.detail-level-state { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 750; color: var(--brand); }
+.detail-level-card.is-generated .detail-level-state { color: var(--green); }
+.detail-depth-foot { margin-top: 9px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+/* ============ 几何作图实验室 ============ */
+.geo-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.geo-status b { display: block; font-size: 14.5px; }
+.geo-status span:not(.badge) { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+.geo-status .badge { display: inline-flex; margin-top: 0; }
+.geo-status--warn { background: #fffaf0; border-color: #efdfbd; }
+.geo-status--warn b { color: #795615; }
+.geo-status--ready { background: linear-gradient(110deg, #f1faf6, #f5fbfc); border-color: #cfe6dc; }
+.geo-status--ready b { color: var(--green); }
+
+.geo-canvas-card { padding: 13px; }
+.geo-top-toolbar { margin-bottom: 10px; }
+.geo-canvas-heading { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+.geo-canvas-heading b { font-size: 15px; overflow-wrap: anywhere; }
+.geo-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 550px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--line-2);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#geo-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+#geo-canvas:active { cursor: grabbing; }
+.geo-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.geo-control-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.geo-controls .btn.is-active {
+  background: var(--brand-soft);
+  border-color: #bfdfe3;
+  color: var(--brand);
+}
+
+#geo-info:empty { display: none; }
+.geo-summary { margin-top: 14px; }
+.geo-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.geo-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 13px;
+}
+.geo-info-grid:empty { display: none; }
+.geo-info-block {
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  padding: 11px 12px;
+  min-width: 0;
+}
+.geo-info-title { font-weight: 800; font-size: 14px; color: var(--ink); }
+.geo-info-list { margin: 7px 0 0; padding-left: 19px; color: var(--ink-2); font-size: 13.5px; line-height: 1.7; }
+.geo-info-list li + li { margin-top: 3px; }
+.geo-info-warn { background: #fff9ec; border-color: #efdfbd; }
+.geo-info-warn .geo-info-title { color: #795615; }
+
+.geo-textarea { min-height: 132px; font-size: 14px; }
+.geo-upload-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 12px;
+  border: 1px dashed #d2cabb;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.geo-upload-copy b { display: block; font-size: 13.5px; }
+.geo-upload-copy span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+.geo-upload-zone .upload-actions { margin-top: 0; }
+.geo-preview-row { width: 100%; justify-content: flex-start; margin-top: 2px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.geo-preview-img { cursor: zoom-in; }
+.geo-inline-error {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #efcbc7;
+  background: #fff7f6;
+  color: var(--red);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.geo-submit-row { align-items: stretch; }
+.geo-main-btn { flex: 1; }
+.geo-presets { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+.geo-presets .chip { padding: 5px 11px; font-size: 12.5px; }
 
 /* ============ 错题详情 ============ */
 .detail-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 14px 0 18px; }
@@ -1469,25 +1675,54 @@ details.reveal[open] > summary::before { transform: rotate(90deg); }
 .graph-cta-title { font-weight: 800; font-size: 14.5px; }
 .graph-cta-desc { color: var(--muted); font-size: 13px; margin-top: 2px; }
 
+@media (min-width: 861px) and (max-width: 1100px) {
+  .topnav { display: none; }
+  .bottomnav { display: block; }
+  .view { padding-bottom: 96px; }
+  .toast { bottom: 84px; }
+}
+
 @media (max-width: 980px) {
   .graph-layout { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
   .graph-main, .graph-panel { display: contents; }
   .graph-panel .box:nth-child(1) { order: 1; }
   .graph-card { order: 2; }
+  #geo-info { order: 3; margin-top: 0; }
   #g-analysis { order: 3; margin-top: 0; }
   #g-table-box { order: 4; margin-top: 0; }
   .graph-panel .box:nth-child(2) { order: 5; }
   .graph-panel .box:nth-child(3) { order: 6; }
   .graph-panel .box + .box { margin-top: 0; }
   .graph-canvas-wrap { height: 420px; }
+  .geo-canvas-wrap { height: 440px; }
 }
 @media (max-width: 600px) {
   .graph-canvas-wrap { height: 360px; }
+  .geo-canvas-wrap { height: 410px; }
   .graph-card { padding: 10px; border-radius: 16px; }
   .graph-panel .box { padding: 15px; }
   .graph-table-box { padding: 14px; }
   .graph-range-row .input { width: 78px; }
   .graph-tip { display: none; }
+  .geo-top-toolbar { align-items: flex-start; }
+  .geo-controls { align-items: stretch; }
+  .geo-control-group { width: 100%; }
+  .geo-control-group .btn { flex: 1 1 auto; }
+  .geo-upload-zone { align-items: flex-start; }
+  .geo-upload-zone .upload-actions { width: 100%; justify-content: flex-start; }
+  .geo-submit-row .btn { flex: 1 1 auto; }
+  .geometry-banner { padding: 20px 18px; }
+  .geometry-banner-title { font-size: 18px; }
+  .detail-depth-grid { grid-template-columns: 1fr; }
+  .detail-level-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: 9px;
+  }
+  .detail-level-num { grid-row: 1 / span 2; margin-top: 2px; }
+  .detail-level-state { grid-column: 2; }
+  .diag-result-card > .detail-depth-panel { margin: 14px 15px 0; }
   .bnav-link { font-size: 10px; }
   .bnav-link .nav-icon { width: 19px; height: 19px; }
 }
