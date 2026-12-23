@@ -1,7 +1,5 @@
 @echo off
-chcp 65001 >nul
-echo Starting LAN server for phone access...
-echo If Windows Firewall asks, allow access on private networks.
+setlocal
 set "APP_DIR=C:\Users\l\Documents\ChatGPT\lyx's Maths"
 if not exist "%APP_DIR%\serve.ps1" set "APP_DIR=%~dp0"
 for %%I in ("%APP_DIR%") do set "APP_DIR=%%~fI"
@@ -13,7 +11,13 @@ if errorlevel 8 goto sync_failed
 echo Desktop copy synced.
 goto sync_done
 :sync_failed
-echo [Warning] Desktop copy sync failed; latest version will still be served.
+echo [Warning] Desktop copy sync failed. The latest workspace version will still be used.
 :sync_done
 cd /d "%APP_DIR%"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%APP_DIR%\serve.ps1" -Port 8765 -Lan
+echo Starting LAN server for phone access...
+echo If Windows Firewall asks, allow access on private networks.
+if /I "%MATHPASS_NO_BROWSER%"=="1" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%APP_DIR%\serve.ps1" -Port 8765 -Lan -NoBrowser
+) else (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%APP_DIR%\serve.ps1" -Port 8765 -Lan
+)

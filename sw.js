@@ -1,4 +1,4 @@
-const CACHE = 'mathpass-v14';
+const CACHE = 'mathpass-v15';
 const ASSETS = [
   './',
   './index.html',

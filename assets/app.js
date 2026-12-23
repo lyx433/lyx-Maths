@@ -54,7 +54,7 @@
   }
   const PRIORITY_LABEL = { must: '必拿', core: '核心', adv: '进阶' };
   const STORE_PREFIX = 'mathpass:';
-  const APP_VERSION = 'v14';
+  const APP_VERSION = 'v15';
   const ERROR_TYPES = ['概念不清', '公式记错', '计算失误', '审题错误', '思路卡住', '其他'];
   const DETAIL_LEVELS = [
     { level: 1, name: '标准讲解', short: '标准', desc: '保留关键步骤，简洁讲清主线。' },
@@ -3313,6 +3313,8 @@
   function viewSettings() {
     const s = state.settings;
     const junior = state.stage === 'junior';
+    const backup = backupStats();
+    const lastBackup = store.get('backup-last', 0);
     return '<div class="container container-page">' +
       '<div class="page-head"><div><div class="page-title">设置 <span class="badge badge--muted" style="vertical-align:5px">' + APP_VERSION + '</span></div><div class="page-sub">云同步（Supabase）与 AI 接口都是可选项：不配置也能离线使用；配置后可跨手机、电脑同步错题与进度，或让大模型分析题目。</div></div></div>' +
       '<div class="settings-grid">' +
@@ -3335,13 +3337,29 @@
         '</div>' +
 
         '<div class="box">' +
-          '<div class="box-title">💾 数据管理</div>' +
-          '<div class="box-desc">错题、进度保存在当前浏览器。清除浏览器数据会丢失，建议定期导出备份。</div>' +
+          '<div class="box-title">💾 数据备份与恢复 <span class="badge badge--core">电脑 / 手机通用</span></div>' +
+          '<div class="box-desc">备份包含错题文字、题目图片、讲解、高中/初中学习进度、练习“已练会”记录和函数图像状态。AI API Key 与 Supabase 密钥不会写入备份。</div>' +
+          '<div class="backup-stats-grid">' +
+            '<div><b>' + backup.wrongs + '</b><span>错题</span></div>' +
+            '<div><b>' + backup.images + '</b><span>题目图片</span></div>' +
+            '<div><b>' + backup.progress + '</b><span>已掌握知识点</span></div>' +
+            '<div><b>' + backup.practice + '</b><span>已练会题目</span></div>' +
+          '</div>' +
+          '<div class="backup-last">上次导出备份：' + (lastBackup ? esc(fmtDate(lastBackup)) : '尚未备份') + '</div>' +
           '<div class="btn-row">' +
-            '<button type="button" class="btn btn--ghost" data-action="export-data">导出备份（JSON）</button>' +
-            '<button type="button" class="btn btn--ghost" data-action="import-data">导入备份</button>' +
+            '<button type="button" class="btn btn--primary" data-action="export-data">导出完整备份</button>' +
+            '<button type="button" class="btn btn--ghost" data-action="import-data">选择备份并恢复</button>' +
             '<input type="file" id="import-file" accept="application/json,.json" hidden>' +
           '</div>' +
+          '<div class="hint">电脑端会下载 JSON 文件；手机端会优先调起系统分享/保存面板，可保存到文件、网盘或发给另一台设备。导入时会先校验文件，再覆盖当前本机数据。</div>' +
+          '<details class="backup-text-tools">' +
+            '<summary>手机复制 / 粘贴备份文本（备用方式）</summary>' +
+            '<textarea class="textarea" id="backup-text-area" placeholder="点击“生成并复制”，或把另一台设备复制来的完整备份文本粘贴到这里。"></textarea>' +
+            '<div class="btn-row">' +
+              '<button type="button" class="btn btn--ghost btn--sm" data-action="copy-backup-text">生成并复制备份文本</button>' +
+              '<button type="button" class="btn btn--ghost btn--sm" data-action="import-backup-text">从粘贴文本恢复</button>' +
+            '</div>' +
+          '</details>' +
           '<div class="btn-row">' +
             '<button type="button" class="btn btn--danger btn--sm" data-action="clear-progress">清空学习进度</button>' +
             '<button type="button" class="btn btn--danger btn--sm" data-action="clear-wrongs">清空全部错题本</button>' +
@@ -3363,6 +3381,7 @@
             '· 几何作图：输入或拍摄题目条件，AI 转换为坐标与图形数据，本地引擎绘制平面图或可旋转的 3D 立体图，支持显示隐藏虚线、缩放与保存 PNG。<br>' +
             '· 函数图像：可手写解析式，也可拍照/从相册选择题目中的函数式；AI 识别 1–3 个函数后会校验、自动填表并绘图。拍照识别需要开启“让模型直接看图”。<br>' +
             '· 分层练习：按真题、变式和原创挑战筛选。每题可看解析，也可拍照或上传草稿进入思路诊断；已经练过的题可标记“已练会”。<br>' +
+            '· 数据备份：设置页可导出完整 JSON 备份并在另一台设备恢复；电脑端下载文件，手机端优先调起系统分享，也支持复制/粘贴备份文本备用。<br>' +
             '· 手机使用：用浏览器打开并“添加到主屏幕”，即可像 App 一样全屏使用。'
           '</div>' +
         '</div>' +
@@ -3397,41 +3416,218 @@
     toast(hasAI() ? '设置已保存，AI 讲解已启用' : '设置已保存，当前为本地讲解模式', 'ok');
   }
 
-  function exportData() {
-    const payload = { app: 'mathpass', version: 1, exportedAt: new Date().toISOString(), progress: state.progress, wrongs: state.wrongs };
-    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  function backupStats() {
+    return {
+      wrongs: state.wrongs.length,
+      images: state.wrongs.reduce(function (n, w) { return n + ((w.images && w.images.length) || 0); }, 0),
+      progress: Object.keys(state.progress.kp || {}).filter(function (k) { return !!state.progress.kp[k]; }).length,
+      practice: Object.keys(state.practiceDone || {}).filter(function (k) { return !!state.practiceDone[k]; }).length
+    };
+  }
+
+  function buildBackupPayload() {
+    let graph = null;
+    try {
+      const raw = localStorage.getItem('mathpass:graph-v1');
+      if (raw) graph = JSON.parse(raw);
+    } catch (e) { graph = null; }
+    return {
+      app: 'mathpass',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      stage: state.stage,
+      progress: { kp: Object.assign({}, state.progress.kp || {}) },
+      practiceDone: Object.assign({}, state.practiceDone || {}),
+      wrongs: state.wrongs,
+      graph: graph,
+      summary: backupStats()
+    };
+  }
+
+  function backupFileName() {
+    const d = new Date();
+    return '数学通关完整备份-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + '.json';
+  }
+
+  function markBackupExported() {
+    store.set('backup-last', Date.now());
+  }
+
+  function downloadBackupBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = '数学通关备份-' + dateStamp() + '.json';
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
-    toast('备份文件已导出', 'ok');
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  async function exportData() {
+    try {
+      const payload = buildBackupPayload();
+      const json = JSON.stringify(payload);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const filename = backupFileName();
+      const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+      if (mobile && typeof File === 'function' && navigator.share && navigator.canShare) {
+        try {
+          const file = new File([blob], filename, { type: 'application/json' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: '数学通关完整备份', text: '请保存此备份文件，换设备时用于恢复。' });
+            markBackupExported();
+            toast('完整备份已调起系统保存/分享', 'ok');
+            render();
+            return;
+          }
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === 'AbortError') {
+            toast('已取消分享', '');
+            return;
+          }
+        }
+      }
+      downloadBackupBlob(blob, filename);
+      markBackupExported();
+      toast('完整备份已导出：' + payload.wrongs.length + ' 道错题', 'ok');
+      render();
+    } catch (err) {
+      toast('备份失败：' + (err && err.message ? err.message : '浏览器无法生成文件'), 'error');
+    }
+  }
+
+  async function copyBackupText() {
+    const area = document.getElementById('backup-text-area');
+    try {
+      const json = JSON.stringify(buildBackupPayload());
+      if (area) {
+        area.value = json;
+        area.focus();
+        area.select();
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(json);
+        markBackupExported();
+        toast('完整备份文本已复制，可粘贴到聊天、备忘录或文件中保存', 'ok');
+        render();
+      } else {
+        toast('备份文本已生成在文本框中，请长按或按 Ctrl+C 手动复制', 'ok');
+      }
+    } catch (err) {
+      if (area) {
+        try { area.value = JSON.stringify(buildBackupPayload()); area.focus(); area.select(); } catch (e) { /* ignore */ }
+      }
+      toast('自动复制失败，备份已生成在文本框，请手动复制', 'error');
+    }
+  }
+
+  function validateBackupData(data) {
+    if (!data || typeof data !== 'object') throw new Error('备份内容不是有效数据');
+    if (data.app && data.app !== 'mathpass') throw new Error('这不是数学通关的备份文件');
+    if (!Array.isArray(data.wrongs)) throw new Error('备份文件缺少错题数据');
+    const wrongs = [];
+    data.wrongs.forEach(function (w, i) {
+      if (!w || typeof w !== 'object' || !w.id) throw new Error('第 ' + (i + 1) + ' 条错题数据损坏');
+      const copy = Object.assign({}, w);
+      copy.images = Array.isArray(w.images) ? w.images.filter(function (x) { return typeof x === 'string'; }) : [];
+      wrongs.push(copy);
+    });
+    const progress = data.progress && data.progress.kp && typeof data.progress.kp === 'object'
+      ? { kp: Object.assign({}, data.progress.kp) }
+      : { kp: {} };
+    const practiceDone = data.practiceDone && typeof data.practiceDone === 'object'
+      ? Object.assign({}, data.practiceDone)
+      : {};
+    const stage = data.stage === 'junior' ? 'junior' : (data.stage === 'high' ? 'high' : state.stage);
+    const graph = data.graph && typeof data.graph === 'object' ? data.graph : null;
+    return { wrongs: wrongs, progress: progress, practiceDone: practiceDone, stage: stage, graph: graph };
+  }
+
+  async function importBackupText(text) {
+    let data;
+    try {
+      data = JSON.parse(String(text || '').trim());
+    } catch (e) {
+      toast('导入失败：备份文本不是合法 JSON', 'error');
+      return;
+    }
+    await restoreBackup(data);
   }
 
   async function importData(file) {
+    if (!file) return;
     try {
       const text = await file.text();
       const data = JSON.parse(text);
-      if (!data || !Array.isArray(data.wrongs)) throw new Error('文件格式不正确');
-      if (!window.confirm('导入会覆盖当前错题本与学习进度，确定继续吗？')) return;
-      state.progress = (data.progress && data.progress.kp) ? { kp: data.progress.kp } : { kp: {} };
-      store.set('progress', state.progress);
-      await WrongDB.clear();
-      for (let i = 0; i < data.wrongs.length; i++) {
-        const w = data.wrongs[i];
-        if (w && w.id) await WrongDB.put(w);
-      }
-      state.wrongs = await WrongDB.getAll();
-      sortWrongs();
-      if (window.CloudSync) { window.CloudSync.markStateDirty(); window.CloudSync.scheduleSync(800); }
-      render();
-      toast('导入成功，共 ' + data.wrongs.length + ' 道错题', 'ok');
+      await restoreBackup(data);
     } catch (err) {
       toast('导入失败：' + (err && err.message ? err.message : '文件无法读取'), 'error');
     }
+  }
+
+  async function restoreBackup(data) {
+    let clean;
+    try {
+      clean = validateBackupData(data);
+    } catch (err) {
+      toast('导入失败：' + err.message, 'error');
+      return;
+    }
+    const imageCount = clean.wrongs.reduce(function (n, w) { return n + w.images.length; }, 0);
+    const current = backupStats();
+    const ok = window.confirm(
+      '准备用备份覆盖当前本机数据：\n\n' +
+      '备份内容：' + clean.wrongs.length + ' 道错题、' + imageCount + ' 张题目图片、' +
+      Object.keys(clean.progress.kp).filter(function (k) { return clean.progress.kp[k]; }).length + ' 条已掌握进度、' +
+      Object.keys(clean.practiceDone).filter(function (k) { return clean.practiceDone[k]; }).length + ' 条已练会记录。\n\n' +
+      '当前本机：' + current.wrongs + ' 道错题、' + current.images + ' 张图片。\n' +
+      'AI API Key、Supabase 配置不会改变。确定继续吗？'
+    );
+    if (!ok) return;
+    const oldWrongs = state.wrongs.slice();
+    try {
+      await WrongDB.clear();
+      for (let i = 0; i < clean.wrongs.length; i++) await WrongDB.put(clean.wrongs[i]);
+      state.wrongs = await WrongDB.getAll();
+    } catch (err) {
+      try {
+        await WrongDB.clear();
+        for (let i = 0; i < oldWrongs.length; i++) await WrongDB.put(oldWrongs[i]);
+        state.wrongs = oldWrongs.slice();
+      } catch (rollbackErr) { /* ignore */ }
+      toast('导入失败：写入本机存储时出错，已尽量保留原数据', 'error');
+      return;
+    }
+    if (window.CloudSync) {
+      const importedIds = {};
+      clean.wrongs.forEach(function (w) { importedIds[w.id] = true; });
+      oldWrongs.forEach(function (w) { if (!importedIds[w.id]) window.CloudSync.onLocalDelete(w.id); });
+    }
+    state.progress = clean.progress;
+    store.set('progress', state.progress);
+    state.practiceDone = clean.practiceDone;
+    store.set('practice-done', state.practiceDone);
+    state.stage = clean.stage;
+    store.set('stage', state.stage);
+    rebuildModuleCatalog(state.stage);
+    if (clean.graph) {
+      try { localStorage.setItem('mathpass:graph-v1', JSON.stringify(clean.graph)); } catch (e) { /* ignore */ }
+    }
+    state.libFilter = 'all';
+    state.libQuery = '';
+    state.practiceFilterType = 'all';
+    state.practiceFilterModule = 'all';
+    state.practiceQuery = '';
+    state.wrongQuery = '';
+    state.wrongFilterModule = 'all';
+    state.wrongFilterStatus = 'all';
+    state.upload = emptyUpload();
+    state.diagnose = emptyDiagnose();
+    sortWrongs();
+    if (window.CloudSync) { window.CloudSync.markStateDirty(); window.CloudSync.scheduleSync(800); }
+    render();
+    toast('恢复成功：' + state.wrongs.length + ' 道错题，已完成本机数据恢复', 'ok');
   }
 
   function clearProgress() {
@@ -3663,6 +3859,14 @@
         break;
       }
       case 'export-data': exportData(); break;
+      case 'copy-backup-text': copyBackupText(); break;
+      case 'import-backup-text': {
+        const area = document.getElementById('backup-text-area');
+        const text = area ? area.value.trim() : '';
+        if (!text) { toast('请先粘贴完整备份文本', 'error'); break; }
+        importBackupText(text);
+        break;
+      }
       case 'import-data': {
         const f = document.getElementById('import-file');
         if (f) f.click();

@@ -35,7 +35,16 @@ try {
   while ($true) {
     $client = $listener.AcceptTcpClient()
     try {
+      $client.NoDelay = $true
       $stream = $client.GetStream()
+      $stream.ReadTimeout = 2500
+      $stream.WriteTimeout = 5000
+      # 浏览器会预先建立不立即发请求的连接；短暂等待后关闭空闲连接，避免堵住整个单线程服务器。
+      $waitUntil = [DateTime]::UtcNow.AddMilliseconds(350)
+      while (-not $stream.DataAvailable -and [DateTime]::UtcNow -lt $waitUntil) {
+        Start-Sleep -Milliseconds 5
+      }
+      if (-not $stream.DataAvailable) { continue }
       $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII)
       $requestLine = $reader.ReadLine()
       if ([string]::IsNullOrWhiteSpace($requestLine)) { $client.Close(); continue }
