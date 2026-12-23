@@ -1,4 +1,4 @@
-const CACHE = 'mathpass-v9';
+const CACHE = 'mathpass-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,11 @@ const ASSETS = [
   './assets/data1.js',
   './assets/data2.js',
   './assets/data3.js',
+  './assets/high-enrich.js',
+  './assets/junior-data1.js',
+  './assets/junior-data2.js',
+  './assets/junior-enrich.js',
+  './assets/practice-data.js',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',

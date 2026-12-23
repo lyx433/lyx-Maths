@@ -1391,7 +1391,31 @@
     updateTable();
     redraw();
 
+    function setExpressions(exprs, range) {
+      var list = Array.isArray(exprs) ? exprs.slice(0, 3) : [String(exprs || '')];
+      list = list.map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+      if (!list.length) return false;
+      state.exprs = list;
+      if (Array.isArray(range) && range.length === 2) {
+        var a = Number(range[0]), b = Number(range[1]);
+        if (isFinite(a) && isFinite(b) && b > a + 0.1 && Math.abs(a) <= 1000 && Math.abs(b) <= 1000) {
+          state.xmin = a;
+          state.xmax = b;
+          state.baseRange = [a, b];
+        }
+      }
+      state.autoY = true;
+      state.markers = [];
+      renderRows();
+      refreshAll();
+      saveState(state);
+      return true;
+    }
+
     return {
+      setExpressions: setExpressions,
+      getExpressions: function () { return state.exprs.slice(); },
+      saveNow: function () { saveState(state); },
       destroy: function () {
         destroyed = true;
         if (raf) cancelAnimationFrame(raf);

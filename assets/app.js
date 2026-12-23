@@ -2,12 +2,59 @@
   'use strict';
 
   /* ================= 基础常量与工具 ================= */
-  const MODULES = window.MATH_MODULES || [];
-  const MODULE_MAP = {};
-  MODULES.forEach(function (m) { MODULE_MAP[m.id] = m; });
+  const HIGH_MODULES = window.MATH_MODULES || [];
+  const JUNIOR_MODULES = window.JUNIOR_MATH_MODULES || [];
+  let MODULES = HIGH_MODULES;
+  let MODULE_MAP = {};
+  function rebuildModuleCatalog(stage) {
+    MODULES = stage === 'junior' ? JUNIOR_MODULES : HIGH_MODULES;
+    MODULE_MAP = {};
+    MODULES.forEach(function (m) { MODULE_MAP[m.id] = m; });
+  }
+  function moduleById(id) {
+    if (MODULE_MAP[id]) return MODULE_MAP[id];
+    return HIGH_MODULES.find(function (m) { return m.id === id; }) ||
+      JUNIOR_MODULES.find(function (m) { return m.id === id; }) || null;
+  }
+  function wrongStage(w) { return w && w.stage === 'junior' ? 'junior' : 'high'; }
+  function currentStageWrongs() {
+    return state.wrongs.filter(function (w) { return wrongStage(w) === state.stage; });
+  }
+  function switchStage(stage) {
+    if (stage !== 'high' && stage !== 'junior') return;
+    if (state.stage === stage) return;
+    if (state.diagnose.busy || state.diagnose.detailBusy || state.geometry.busy || state.graphPhoto.busy) {
+      toast('当前有识别或分析任务正在进行，请等待完成后再切换阶段', 'error');
+      return;
+    }
+    state.stage = stage;
+    store.set('stage', stage);
+    rebuildModuleCatalog(stage);
+    state.libFilter = 'all';
+    state.libQuery = '';
+    state.practiceFilterType = 'all';
+    state.practiceFilterModule = 'all';
+    state.practiceQuery = '';
+    state.wrongQuery = '';
+    state.wrongFilterModule = 'all';
+    state.wrongFilterStatus = 'all';
+    state.upload = emptyUpload();
+    state.diagnose = emptyDiagnose();
+    const nextHash = state.route && state.route.name === 'module'
+      ? '#/library'
+      : (state.route && state.route.name === 'wrongDetail' ? '#/wrong' : '');
+    if (nextHash) {
+      toast(stage === 'junior' ? '已切换到初中模式 · 武汉中考知识库' : '已切换到高中模式', 'ok');
+      location.hash = nextHash;
+      return;
+    }
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast(stage === 'junior' ? '已切换到初中模式 · 武汉中考知识库' : '已切换到高中模式', 'ok');
+  }
   const PRIORITY_LABEL = { must: '必拿', core: '核心', adv: '进阶' };
   const STORE_PREFIX = 'mathpass:';
-  const APP_VERSION = 'v9';
+  const APP_VERSION = 'v14';
   const ERROR_TYPES = ['概念不清', '公式记错', '计算失误', '审题错误', '思路卡住', '其他'];
   const DETAIL_LEVELS = [
     { level: 1, name: '标准讲解', short: '标准', desc: '保留关键步骤，简洁讲清主线。' },
@@ -37,6 +84,7 @@
     chart: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M6.5 15.5c2-1 2.5-5 4.5-5s2.5 4.5 4.5 4.5 2.5-6 4-7"/><circle cx="11" cy="10.5" r="1.1" fill="currentColor" stroke="none"/></svg>',
     diagnose: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M8.8 14.4A6.2 6.2 0 1 1 15.2 14.4c-.8.6-1.3 1.4-1.5 2.3h-3.4c-.2-.9-.7-1.7-1.5-2.3Z"/><path d="m9.7 9.4 1.4 1.4 3-3.1"/></svg>',
     geometry: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3.5 18.5h17z"/><circle cx="16.8" cy="7.2" r="3.2"/><path d="M4 17.5 11.2 10"/></svg>',
+    practice: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h12.5A1.5 1.5 0 0 1 19 5v14.5H6.5A1.5 1.5 0 0 1 5 18z"/><path d="M8 8h7M8 12h5M8 16h3"/><path d="m14.5 17 3-3 1.5 1.5-3 3-2 .5z"/></svg>',
     settings: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></svg>',
     search: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
     arrow: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
@@ -47,6 +95,7 @@
   const NAV_ITEMS = [
     { key: 'home', href: '#/home', label: '首页', shortLabel: '首页', icon: 'home' },
     { key: 'library', href: '#/library', label: '知识库', shortLabel: '知识库', icon: 'book' },
+    { key: 'practice', href: '#/practice', label: '分层练习', shortLabel: '练习', icon: 'practice' },
     { key: 'graph', href: '#/graph', label: '函数图像', shortLabel: '图像', icon: 'chart' },
     { key: 'diagnose', href: '#/diagnose', label: '思路诊断', shortLabel: '诊断', icon: 'diagnose' },
     { key: 'geometry', href: '#/geometry', label: '几何作图', shortLabel: '几何', icon: 'geometry' },
@@ -215,29 +264,44 @@
   /* ================= 全局状态 ================= */
   const state = {
     route: { name: 'home' },
+    stage: store.get('stage', 'high') === 'junior' ? 'junior' : 'high',
     progress: store.get('progress', { kp: {} }),
     settings: Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {})),
     wrongs: [],
     libFilter: 'all',
     libQuery: '',
+    practiceDone: store.get('practice-done', {}),
+    practiceFilterType: 'all',
+    practiceFilterModule: 'all',
+    practiceQuery: '',
     wrongQuery: '',
     wrongFilterModule: 'all',
     wrongFilterStatus: 'all',
     upload: emptyUpload(),
     diagnose: emptyDiagnose(),
     geometry: emptyGeometry(),
+    graphPhoto: emptyGraphPhoto(),
     busyExplain: {},
     busyDeepen: {},
     autoExplain: null
   };
   if (!state.progress || typeof state.progress !== 'object' || !state.progress.kp) state.progress = { kp: {} };
+  if (!state.practiceDone || typeof state.practiceDone !== 'object') state.practiceDone = {};
+  rebuildModuleCatalog(state.stage);
 
   function emptyUpload() {
     return { images: [], errorTypes: [], editingId: null, ocrBusy: false, ocrStatus: '', text: '', note: '', moduleId: '' };
   }
 
   function emptyDiagnose() {
-    return { problemImages: [], draftImages: [], problemText: '', draftText: '', busy: false, detailBusy: 0, result: null, error: '' };
+    return {
+      problemImages: [], draftImages: [], problemText: '', draftText: '',
+      busy: false, detailBusy: 0, result: null, error: '', savedWrongId: '', saveError: '', fromPractice: null
+    };
+  }
+
+  function emptyGraphPhoto() {
+    return { image: '', busy: false, status: '', error: '', expressions: [], xRange: null, notes: '', applied: false };
   }
 
   function emptyGeometry() {
@@ -259,19 +323,30 @@
   }
 
   function moduleBadge(moduleId) {
-    const m = MODULE_MAP[moduleId];
+    const m = moduleById(moduleId);
     if (!m) return '<span class="badge badge--muted">未分类</span>';
     return '<span class="badge badge--core">' + esc(m.short || m.title) + '</span>';
   }
 
   function moduleTitle(moduleId) {
-    const m = MODULE_MAP[moduleId];
+    const m = moduleById(moduleId);
     return m ? m.title : '未分类';
   }
 
   function formulasHTML(list) {
     if (!list || !list.length) return '';
     return '<div class="formula-list">' + list.map(function (f) { return '<code class="formula">' + fmt(f) + '</code>'; }).join('') + '</div>';
+  }
+  function formulaDetailsHTML(list) {
+    if (!list || !list.length) return '';
+    return '<details class="kp-formula-details"><summary>理解后展开：公式与条件速查 <span>' + list.length + ' 条</span></summary>' +
+      formulasHTML(list) + '</details>';
+  }
+  function connectionsHTML(list) {
+    if (!list || !list.length) return '';
+    const text = list.map(function (x) { return String(x || '').replace(/[。；;]+$/, ''); }).filter(Boolean).join('；');
+    return '<div class="kp-connections"><div class="kp-connections-title">🔗 遇到综合题，可以这样把知识连起来</div>' +
+      '<p>' + fmt('这些内容不是彼此孤立的。综合题里常见的连接方式是：' + text + '。解题时先判断题目把哪几条知识链放在了一起，再决定先用哪条性质或哪个公式。') + '</p></div>';
   }
 
   function stepsHTML(steps) {
@@ -316,15 +391,20 @@
 
   /* ================= 图标/导航壳 ================= */
   function shellHTML(active, content) {
+    const junior = state.stage === 'junior';
     const top = NAV_ITEMS.map(function (it) {
-      return '<a class="nav-link' + (active === it.key ? ' is-active' : '') + '" href="' + it.href + '">' + ICONS[it.icon] + '<span>' + it.label + '</span></a>';
+      return '<a class="nav-link' + (active === it.key ? ' is-active' : '') + '" href="' + it.href + '" title="' + it.label + '">' + ICONS[it.icon] + '<span>' + it.shortLabel + '</span></a>';
     }).join('');
     const bottom = NAV_ITEMS.map(function (it) {
       return '<a class="bnav-link' + (active === it.key ? ' is-active' : '') + (it.key === 'upload' ? ' is-accent' : '') + '" href="' + it.href + '">' + ICONS[it.icon] + '<span>' + it.shortLabel + '</span></a>';
     }).join('');
     return '' +
       '<header class="topbar"><div class="container topbar-inner">' +
-        '<a class="brand" href="#/home"><span class="brand-mark">∑</span><span class="brand-text"><span class="brand-name">数学通关</span><span class="brand-sub">新课标Ⅰ卷 · 基础与错题本 · ' + APP_VERSION + '</span></span></a>' +
+        '<a class="brand" href="#/home"><span class="brand-mark">∑</span><span class="brand-text"><span class="brand-name">数学通关</span><span class="brand-sub">' + (junior ? '武汉中考 · 基础与错题本' : '新课标Ⅰ卷 · 基础与错题本') + ' · ' + APP_VERSION + '</span></span></a>' +
+        '<div class="stage-switch" role="group" aria-label="学习阶段切换">' +
+          '<button type="button" class="' + (junior ? '' : 'is-active') + '" data-action="switch-stage" data-stage="high" aria-pressed="' + (!junior ? 'true' : 'false') + '">高中</button>' +
+          '<button type="button" class="' + (junior ? 'is-active' : '') + '" data-action="switch-stage" data-stage="junior" aria-pressed="' + (junior ? 'true' : 'false') + '">初中</button>' +
+        '</div>' +
         '<nav class="topnav">' + top + '</nav>' +
       '</div></header>' +
       '<main class="main"><div class="view">' + content + '</div></main>' +
@@ -360,17 +440,20 @@
   /* ================= 首页 ================= */
   function viewHome() {
     const t = totals();
-    const pending = state.wrongs.filter(function (w) { return w.status !== 'mastered'; }).length;
-    const quickIds = ['sets', 'functions', 'trig', 'sequence'];
+    const junior = state.stage === 'junior';
+    const stageWrongs = currentStageWrongs();
+    const pending = stageWrongs.filter(function (w) { return w.status !== 'mastered'; }).length;
+    const quickIds = junior ? ['j-real', 'j-equation', 'j-function', 'j-triangle'] : ['sets', 'functions', 'trig', 'sequence'];
     const quick = quickIds.map(function (id) { return MODULE_MAP[id]; }).filter(Boolean);
-    const recent = state.wrongs.slice(0, 3);
+    const recent = stageWrongs.slice(0, 3);
+    const practiceCount = practiceBank().length;
     return '' +
       '<section class="hero">' +
         '<div class="hero-deco"><span class="d1">∑</span><span class="d2">∫</span><span class="d3">π</span><span class="d4">√</span></div>' +
         '<div class="container hero-inner"><div class="hero-copy">' +
-          '<span class="eyebrow"><span class="eyebrow-dot"></span>湖北 · 新课标Ⅰ卷 · 基础速通</span>' +
-          '<h1>把高中数学，<br>从<em>基础</em>到<em>真题</em>一次打通。</h1>' +
-          '<p>' + MODULES.length + ' 个核心模块的知识清单、例题精讲、高考真题与变式；支持思路诊断、几何条件作图和错题归纳讲解。电脑和手机都能用。</p>' +
+          '<span class="eyebrow"><span class="eyebrow-dot"></span>' + (junior ? '武汉 · 中考数学 · 基础通关' : '湖北 · 新课标Ⅰ卷 · 基础速通') + '</span>' +
+          '<h1>把' + (junior ? '初中' : '高中') + '数学，<br>从<em>基础</em>到<em>' + (junior ? '中考' : '真题') + '</em>一次打通。</h1>' +
+          '<p>' + MODULES.length + ' 个核心模块的知识清单、例题精讲、' + (junior ? '武汉中考常见题型与变式' : '高考真题与变式') + '；支持思路诊断、几何条件作图和错题归纳讲解。电脑和手机都能用。</p>' +
           '<div class="hero-actions">' +
             '<a class="btn btn--light btn--lg" href="#/library">开始学习 ' + ICONS.arrow + '</a>' +
             '<a class="btn btn--accent btn--lg" href="#/diagnose">' + ICONS.diagnose + ' 思路诊断</a>' +
@@ -382,7 +465,7 @@
         '<div class="stat-grid">' +
           '<div class="stat-card"><div class="stat-num">' + MODULES.length + '</div><div class="stat-label">知识模块</div></div>' +
           '<div class="stat-card"><div class="stat-num">' + t.doneKp + '<small>/ ' + t.totalKp + '</small></div><div class="stat-label">已掌握知识点</div></div>' +
-          '<div class="stat-card"><div class="stat-num">' + state.wrongs.length + '</div><div class="stat-label">错题本收录</div></div>' +
+          '<div class="stat-card"><div class="stat-num">' + stageWrongs.length + '</div><div class="stat-label">错题本收录</div></div>' +
           '<div class="stat-card"><div class="stat-num">' + pending + '</div><div class="stat-label">待复习错题</div></div>' +
         '</div>' +
 
@@ -390,8 +473,15 @@
           '<div class="section-head"><div><div class="section-title">三步提分法</div><div class="section-desc">先拿稳基础分，再攻中档题，压轴题先放。</div></div></div>' +
           '<div class="steps-grid">' +
             '<div class="step-card"><div class="step-num">1</div><div class="step-title">看知识卡，标记掌握</div><div class="step-text">每个模块 4–5 张知识卡，概念、公式、口诀、易错点一次看全，看完点“标记掌握”。</div></div>' +
-            '<div class="step-card"><div class="step-num">2</div><div class="step-title">做例题与真题</div><div class="step-text">先遮住解答自己做，再展开逐步对照；真题标注了年份题号，改编题按同样套路练。</div></div>' +
+            '<div class="step-card"><div class="step-num">2</div><div class="step-title">做例题与' + (junior ? '题型变式' : '真题') + '</div><div class="step-text">先遮住解答自己做，再展开逐步对照；' + (junior ? '按武汉中考常见设问方式和难度梯度练习。' : '真题标注了年份题号，改编题按同样套路练。') + '</div></div>' +
             '<div class="step-card"><div class="step-num">3</div><div class="step-title">错题拍照，生成变式</div><div class="step-text">拍照上传错题，系统自动匹配知识卡和同类变式；配置 AI 接口后还能看图分析、生成新变式。</div></div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="section">' +
+          '<div class="practice-banner">' +
+            '<div><span class="practice-banner-badge">练习新板块</span><div class="practice-banner-title">分层刷题：' + practiceCount + ' 道' + (junior ? '武汉中考题型与原创挑战题' : '真题、真题变式与原创挑战题') + '</div><div class="practice-banner-desc">学有余力可以继续挑战。每题都有答案与完整解析，也可以拍照、上传或手写草稿进入思路诊断，沿用你的思路继续讲，诊断后自动收录错题本。</div></div>' +
+            '<a class="btn btn--primary btn--lg" href="#/practice">' + ICONS.practice + ' 进入分层练习</a>' +
           '</div>' +
         '</section>' +
 
@@ -407,8 +497,9 @@
               '</div>' +
             '</div>' +
             '<div class="notice">' +
-              '<div class="notice-title">📌 新课标Ⅰ卷得分提醒</div>' +
-              '<div class="notice-body">试卷结构：<b>8 单选 + 3 多选 + 3 填空 + 5 解答</b>，满分 150，时间 120 分钟。<br>多选没把握只选一个确定项；五道大题第一问普遍简单，务必每题都看第一问；选填控制在 50–55 分钟，给解答题留足时间。</div>' +
+              (junior
+                ? '<div class="notice-title">📌 武汉中考得分提醒</div><div class="notice-body">先保证<b>实数运算、方程不等式、函数基础、几何证明、统计概率</b>等基础题不丢分。<br>解答题写清关键步骤，压轴题先拿第一问；具体题型、题量和分值以当年武汉市官方考试说明为准。</div>'
+                : '<div class="notice-title">📌 新课标Ⅰ卷得分提醒</div><div class="notice-body">试卷结构：<b>8 单选 + 3 多选 + 3 填空 + 5 解答</b>，满分 150，时间 120 分钟。<br>多选没把握只选一个确定项；五道大题第一问普遍简单，务必每题都看第一问；选填控制在 50–55 分钟，给解答题留足时间。</div>') +
             '</div>' +
           '</div>' +
         '</section>' +
@@ -435,7 +526,7 @@
         '</section>' +
 
         '<section class="section">' +
-          '<div class="section-head"><div><div class="section-title">最近的错题</div><div class="section-desc">' + (recent.length ? '继续复习，别让同一道题错第二次。' : '把做错的题拍下来，系统帮你归纳讲解。') + '</div></div>' + (state.wrongs.length ? '<a class="link-more" href="#/wrong">全部错题 →</a>' : '') + '</div>' +
+          '<div class="section-head"><div><div class="section-title">最近的错题</div><div class="section-desc">' + (recent.length ? '继续复习，别让同一道题错第二次。' : (junior ? '把武汉中考常见错题拍下来，系统帮你归纳讲解。' : '把做错的题拍下来，系统帮你归纳讲解。')) + '</div></div>' + (stageWrongs.length ? '<a class="link-more" href="#/wrong">全部错题 →</a>' : '') + '</div>' +
           (recent.length
             ? '<div class="wrong-list">' + recent.map(wrongCardHTML).join('') + '</div>'
             : '<div class="empty"><div class="empty-icon">📷</div><div class="empty-title">错题本还是空的</div><div class="empty-text">上传第一道错题，系统会匹配知识卡、给出讲解步骤，并推荐同类变式题。</div><div style="margin-top:16px"><a class="btn btn--primary" href="#/upload">' + ICONS.camera + ' 上传第一道错题</a></div></div>') +
@@ -447,7 +538,7 @@
   function moduleMatches(m, query, filter) {
     if (filter !== 'all' && m.priority !== filter) return false;
     if (!query) return true;
-    const hay = [m.title, m.short, m.book, m.summary, m.exam, (m.tags || []).join(' '), (m.keywords || []).join(' '), m.knowledge.map(function (k) { return k.title; }).join(' ')].join(' ').toLowerCase();
+    const hay = [m.title, m.short, m.book, m.summary, m.exam, (m.tags || []).join(' '), (m.keywords || []).join(' '), m.knowledge.map(function (k) { return [k.title, k.body, (k.connections || []).join(' ')].join(' '); }).join(' ')].join(' ').toLowerCase();
     return hay.indexOf(query.toLowerCase()) >= 0;
   }
 
@@ -461,10 +552,11 @@
 
   function viewLibrary() {
     const filters = [['all', '全部'], ['must', '必拿'], ['core', '核心'], ['adv', '进阶']];
+    const junior = state.stage === 'junior';
     return '<div class="container container-page">' +
-      '<div class="page-head"><div><div class="page-title">知识库</div><div class="page-sub">按人教 A 版（2019）教材顺序整理，覆盖新课标Ⅰ卷核心考点。每个模块包含知识卡、例题精讲、高考真题与变式。</div></div></div>' +
+      '<div class="page-head"><div><div class="page-title">' + (junior ? '武汉中考知识库' : '知识库') + '</div><div class="page-sub">' + (junior ? '按人教版初中数学知识顺序整理，覆盖武汉中考常见考点与题型。每个模块包含知识卡、例题精讲、中考常见题型与变式。' : '按人教 A 版（2019）教材顺序整理，覆盖新课标Ⅰ卷核心考点。每个模块包含知识卡、例题精讲、高考真题与变式。') + '</div></div></div>' +
       '<div class="toolbar">' +
-        '<div class="search-box">' + ICONS.search + '<input class="search-input" id="lib-search" type="search" placeholder="搜索模块、知识点，如：单调性、离心率、裂项" value="' + esc(state.libQuery) + '"></div>' +
+        '<div class="search-box">' + ICONS.search + '<input class="search-input" id="lib-search" type="search" placeholder="' + (junior ? '搜索模块、知识点，如：二次函数、相似、切线、方差' : '搜索模块、知识点，如：单调性、离心率、裂项') + '" value="' + esc(state.libQuery) + '"></div>' +
         '<div class="chip-row">' + filters.map(function (f) {
           return '<button type="button" class="chip' + (state.libFilter === f[0] ? ' is-active' : '') + '" data-action="lib-filter" data-value="' + f[0] + '">' + f[1] + '</button>';
         }).join('') + '</div>' +
@@ -483,12 +575,235 @@
     });
   }
 
+  /* ================= 分层练习场 ================= */
+  function practiceTypeOf(q) {
+    if (q.real) return { key: 'real', label: '真题', badge: 'badge--real' };
+    if (q.original || /原创/.test(String(q.source || ''))) return { key: 'original', label: '原创题', badge: 'badge--adv' };
+    return { key: 'variant', label: state.stage === 'junior' ? '中考题型变式' : '真题变式', badge: 'badge--core' };
+  }
+
+  function practiceBank() {
+    const out = [];
+    MODULES.forEach(function (m) {
+      (m.questions || []).forEach(function (q) {
+        const type = practiceTypeOf(q);
+        out.push({
+          id: q.id,
+          key: state.stage + ':' + m.id + ':' + q.id,
+          moduleId: m.id,
+          moduleTitle: m.short || m.title,
+          source: q.source || (q.real ? '真题' : '题型变式'),
+          real: !!q.real,
+          original: !!q.original,
+          difficulty: q.difficulty || (q.real ? '中考/高考标准' : '常规'),
+          type: type.key,
+          typeLabel: type.label,
+          typeBadge: type.badge,
+          title: q.title,
+          question: q.question,
+          options: q.options || [],
+          answer: q.answer,
+          steps: q.steps || [],
+          point: q.point || ''
+        });
+      });
+    });
+    const extras = (window.PRACTICE_EXTRAS && window.PRACTICE_EXTRAS[state.stage]) || [];
+    extras.forEach(function (q) {
+      const mod = moduleById(q.moduleId);
+      out.push({
+        id: q.id,
+        key: state.stage + ':extra:' + q.id,
+        moduleId: q.moduleId || 'other',
+        moduleTitle: mod ? (mod.short || mod.title) : '综合',
+        source: q.source || '原创题',
+        real: !!q.real,
+        original: true,
+        difficulty: q.difficulty || '挑战',
+        type: 'original',
+        typeLabel: '原创题',
+        typeBadge: 'badge--adv',
+        title: q.title,
+        question: q.question,
+        options: q.options || [],
+        answer: q.answer,
+        steps: q.steps || [],
+        point: q.point || ''
+      });
+    });
+    return out;
+  }
+
+  function practiceMatches(item) {
+    if (state.practiceFilterType !== 'all' && item.type !== state.practiceFilterType) return false;
+    if (state.practiceFilterModule !== 'all' && item.moduleId !== state.practiceFilterModule) return false;
+    const q = state.practiceQuery.toLowerCase();
+    if (q) {
+      const hay = [item.title, item.question, (item.options || []).join(' '), item.source, item.point, item.moduleTitle].join(' ').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }
+
+  function practiceCardHTML(item) {
+    const done = !!state.practiceDone[item.key];
+    const options = item.options.length
+      ? '<div class="q-options practice-options">' + item.options.map(function (o) { return '<div class="option">' + fmt(o) + '</div>'; }).join('') + '</div>'
+      : '';
+    const key = esc(item.key);
+    const steps = item.steps && item.steps.length
+      ? stepsHTML(item.steps)
+      : '<div class="explain-paragraph">本题暂无分步解析。</div>';
+    return '<article class="practice-card' + (done ? ' is-done' : '') + '" data-practice-key="' + key + '">' +
+      '<div class="practice-card-head">' +
+        '<div class="practice-badges"><span class="badge ' + item.typeBadge + '">' + esc(item.typeLabel) + '</span>' +
+          moduleBadge(item.moduleId) + '<span class="tag">' + esc(item.difficulty) + '</span>' +
+          (done ? '<span class="badge badge--green">✓ 已练会</span>' : '') +
+        '</div>' +
+        '<span class="practice-source">' + esc(item.source) + '</span>' +
+      '</div>' +
+      '<div class="practice-title">' + fmt(item.title) + '</div>' +
+      '<div class="practice-question q-text">' + fmt(item.question) + '</div>' + options +
+      '<details class="reveal practice-analysis"><summary>先自己做，再看答案与解析</summary>' + steps +
+        '<div class="answer-box"><b>答案：</b>' + fmt(item.answer) + '</div>' +
+        '<span class="point-tag">考点：' + fmt(item.point) + '</span>' +
+      '</details>' +
+      '<div class="practice-actions">' +
+        '<button type="button" class="btn btn--primary btn--sm" data-action="practice-diagnose" data-key="' + key + '">' + ICONS.diagnose + ' 开始草稿分析</button>' +
+        '<label class="btn btn--ghost btn--sm">' + ICONS.camera + ' 拍草稿分析<input type="file" class="practice-camera" data-key="' + key + '" accept="image/*" capture="environment" hidden></label>' +
+        '<label class="btn btn--ghost btn--sm">' + ICONS.upload + ' 相册选草稿<input type="file" class="practice-gallery" data-key="' + key + '" accept="image/*" hidden></label>' +
+        '<button type="button" class="btn ' + (done ? 'btn--ghost' : 'btn--ghost') + ' btn--sm practice-done-btn" data-action="practice-toggle" data-key="' + key + '">' + (done ? '取消已练会' : '✓ 标记已练会') + '</button>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function practiceListHTML() {
+    const list = practiceBank().filter(practiceMatches);
+    if (!list.length) {
+      return '<div class="empty"><div class="empty-icon">📝</div><div class="empty-title">没有符合条件的练习题</div><div class="empty-text">换一个关键词、题型或模块筛选试试。</div></div>';
+    }
+    return '<div class="practice-list">' + list.map(practiceCardHTML).join('') + '</div>';
+  }
+
+  function viewPractice() {
+    const bank = practiceBank();
+    const junior = state.stage === 'junior';
+    const counts = {
+      total: bank.length,
+      real: bank.filter(function (x) { return x.type === 'real'; }).length,
+      variant: bank.filter(function (x) { return x.type === 'variant'; }).length,
+      original: bank.filter(function (x) { return x.type === 'original'; }).length,
+      done: bank.filter(function (x) { return !!state.practiceDone[x.key]; }).length
+    };
+    const typeFilters = [
+      ['all', '全部'],
+      ['real', '真题'],
+      ['variant', junior ? '中考题型变式' : '真题变式'],
+      ['original', '原创挑战']
+    ];
+    const moduleIds = [];
+    bank.forEach(function (x) { if (moduleIds.indexOf(x.moduleId) < 0) moduleIds.push(x.moduleId); });
+    const moduleOptions = '<option value="all">全部模块</option>' + moduleIds.map(function (id) {
+      const m = moduleById(id);
+      return '<option value="' + esc(id) + '"' + (state.practiceFilterModule === id ? ' selected' : '') + '>' + esc(m ? (m.short || m.title) : '综合') + '</option>';
+    }).join('');
+    return '<div class="container container-page">' +
+      '<div class="page-head"><div><div class="page-title">' + (junior ? '武汉中考分层练习场' : '高中分层练习场') + '</div><div class="page-sub">' + (junior ? '武汉中考常见题型变式 + 原创挑战题。' : '高考真题、真题变式与原创挑战题。') + '每道题都能展开完整解析，也可以拍照、上传或手写草稿进入思路诊断，诊断后自动收录错题本。</div></div>' +
+        '<a class="btn btn--ghost btn--sm" href="#/diagnose">' + ICONS.diagnose + ' 直接去思路诊断</a>' +
+      '</div>' +
+      '<div class="practice-stats">' +
+        '<div class="mini-stat"><b>' + counts.total + '</b><span>练习题总量</span></div>' +
+        '<div class="mini-stat"><b>' + counts.real + '</b><span>真题</span></div>' +
+        '<div class="mini-stat"><b>' + counts.variant + '</b><span>' + (junior ? '中考题型变式' : '真题变式') + '</span></div>' +
+        '<div class="mini-stat"><b>' + counts.original + '</b><span>原创挑战</span></div>' +
+        '<div class="mini-stat"><b>' + counts.done + '</b><span>已练会</span></div>' +
+      '</div>' +
+      '<div class="practice-note">题库说明：真题保留原题库中的来源标注；没有核实具体年份的题目明确标为“变式/常见题型”；新增挑战题明确标为“原创题”，不冒充真题。题目答案和解析仅供练习核对，AI 草稿分析会严格沿用你写出的思路判断。</div>' +
+      '<div class="toolbar practice-toolbar">' +
+        '<div class="search-box">' + ICONS.search + '<input class="search-input" id="practice-search" type="search" placeholder="搜索题目、考点、模块，如：导数、相似、概率" value="' + esc(state.practiceQuery) + '"></div>' +
+        '<select class="select" id="practice-module" style="max-width:190px">' + moduleOptions + '</select>' +
+        '<div class="chip-row">' + typeFilters.map(function (f) {
+          return '<button type="button" class="chip' + (state.practiceFilterType === f[0] ? ' is-active' : '') + '" data-action="practice-type" data-value="' + f[0] + '">' + f[1] + '</button>';
+        }).join('') + '</div>' +
+      '</div>' +
+      '<div id="practice-list-wrap">' + practiceListHTML() + '</div>' +
+    '</div>';
+  }
+
+  function bindPractice() {
+    const search = document.getElementById('practice-search');
+    if (search) {
+      search.addEventListener('input', function () {
+        state.practiceQuery = search.value.trim();
+        const wrap = document.getElementById('practice-list-wrap');
+        if (wrap) wrap.innerHTML = practiceListHTML();
+        bindPracticeFileInputs();
+      });
+    }
+    const sel = document.getElementById('practice-module');
+    if (sel) {
+      sel.addEventListener('change', function () {
+        state.practiceFilterModule = sel.value || 'all';
+        const wrap = document.getElementById('practice-list-wrap');
+        if (wrap) wrap.innerHTML = practiceListHTML();
+        bindPracticeFileInputs();
+      });
+    }
+    bindPracticeFileInputs();
+  }
+
+  function bindPracticeFileInputs() {
+    function bindAll(selector) {
+      Array.prototype.forEach.call(document.querySelectorAll(selector), function (input) {
+        input.addEventListener('change', function () {
+          const file = input.files && input.files[0];
+          input.value = '';
+          if (!file) return;
+          handlePracticeDraftFile(input.getAttribute('data-key'), file);
+        });
+      });
+    }
+    bindAll('.practice-camera');
+    bindAll('.practice-gallery');
+  }
+
+  function openPracticeDiagnosis(key, draftImage) {
+    const item = practiceBank().find(function (x) { return x.key === key; });
+    if (!item) { toast('没有找到这道练习题', 'error'); return; }
+    const text = item.title + '\n' + item.question +
+      (item.options && item.options.length ? '\n' + item.options.join('\n') : '');
+    state.diagnose = emptyDiagnose();
+    state.diagnose.problemText = text;
+    if (draftImage) state.diagnose.draftImages = [draftImage];
+    state.diagnose.fromPractice = {
+      key: item.key,
+      title: item.title,
+      source: item.source,
+      moduleId: item.moduleId
+    };
+    location.hash = '#/diagnose';
+  }
+
+  async function handlePracticeDraftFile(key, file) {
+    if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+      toast('请选择图片文件', 'error');
+      return;
+    }
+    try {
+      const dataUrl = await compressImage(file, 1600, 0.84);
+      openPracticeDiagnosis(key, dataUrl);
+    } catch (e) {
+      toast('草稿图片读取失败，请换一张 JPG / PNG 图片', 'error');
+    }
+  }
+
   /* ================= 模块详情 ================= */
   function viewModule(id) {
     const m = MODULE_MAP[id];
     if (!m) return notFoundHTML('没有找到这个知识模块', '#/library', '返回知识库');
+    const junior = state.stage === 'junior';
     const p = getModuleProgress(m);
-    const related = state.wrongs.filter(function (w) { return w.moduleId === m.id; });
+    const related = state.wrongs.filter(function (w) { return w.moduleId === m.id && wrongStage(w) === state.stage; });
     const idx = MODULES.findIndex(function (x) { return x.id === m.id; });
     const prev = idx > 0 ? MODULES[idx - 1] : null;
     const next = idx >= 0 && idx < MODULES.length - 1 ? MODULES[idx + 1] : null;
@@ -497,7 +812,7 @@
       '<a role="button" tabindex="0" data-action="scroll-to" data-target="sec-knowledge">知识清单</a>' +
       '<a role="button" tabindex="0" data-action="scroll-to" data-target="sec-examples">例题精讲</a>' +
       m.examples.map(function (e, i) { return '<a class="toc-sub" role="button" tabindex="0" data-action="scroll-to" data-target="ex-' + esc(e.id) + '">例 ' + (i + 1) + '：' + esc(e.title) + '</a>'; }).join('') +
-      '<a role="button" tabindex="0" data-action="scroll-to" data-target="sec-questions">真题与变式</a>' +
+      '<a role="button" tabindex="0" data-action="scroll-to" data-target="sec-questions">' + (junior ? '中考题型与变式' : '真题与变式') + '</a>' +
       m.questions.map(function (q, i) { return '<a class="toc-sub" role="button" tabindex="0" data-action="scroll-to" data-target="q-' + esc(q.id) + '">' + (q.real ? '真题' : '变式') + ' ' + (i + 1) + '：' + esc(q.title) + '</a>'; }).join('') +
       (related.length ? '<a role="button" tabindex="0" data-action="scroll-to" data-target="sec-related">相关错题（' + related.length + '）</a>' : '') +
     '</div></aside>';
@@ -507,10 +822,13 @@
       return '<article class="kp-card' + (done ? ' is-done' : '') + '" id="kp-' + esc(k.id) + '">' +
         '<div class="kp-head"><div class="kp-title">' + (i + 1) + '. ' + fmt(k.title) + '</div>' +
           '<button type="button" class="btn btn--ghost btn--sm kp-toggle' + (done ? ' is-done' : '') + '" data-action="toggle-kp" data-module="' + esc(m.id) + '" data-kp="' + esc(k.id) + '">' + (done ? '✓ 已掌握' : '标记掌握') + '</button></div>' +
-        '<p class="kp-body">' + fmt(k.body) + '</p>' + formulasHTML(k.formulas) +
+        '<p class="kp-body">' + fmt(k.body) + '</p>' + formulaDetailsHTML(k.formulas) + connectionsHTML(k.connections) +
         pillHTML('memory', '💡 记忆', k.memory) + pillHTML('trap', '⚠ 易错', k.trap) +
       '</article>';
     }).join('');
+    const guideHTML = m.guide
+      ? '<div class="kp-guide"><div class="kp-guide-label">先把这一讲真正想明白</div><p>' + fmt(m.guide) + '</p></div>'
+      : '';
 
     const examplesHTML = m.examples.map(function (e, i) {
       return '<article class="example-card" id="ex-' + esc(e.id) + '">' +
@@ -552,11 +870,11 @@
           '<div class="hero-progress"><div class="progress"><div class="progress-bar" id="mod-progress-bar" style="width:' + p.pct + '%"></div></div><span class="progress-text" id="mod-progress-text">' + p.done + '/' + p.total + '</span></div>' +
         '</div>' +
       '</section>' +
-      (['functions', 'explog', 'trig', 'derivative'].indexOf(m.id) >= 0 ? '<div class="graph-cta"><div><div class="graph-cta-title">📈 想把这一讲的函数画出来？</div><div class="graph-cta-desc">打开函数图像实验室：输入解析式即可画图、标零点、取点读数、判断奇偶性，还支持分段函数和多函数对比。</div></div><a class="btn btn--primary btn--sm" href="#/graph">打开图像工具 →</a></div>' : '') +
+      (['functions', 'explog', 'trig', 'derivative', 'j-function'].indexOf(m.id) >= 0 ? '<div class="graph-cta"><div><div class="graph-cta-title">📈 想把这一讲的函数画出来？</div><div class="graph-cta-desc">打开函数图像实验室：可手写解析式，也可拍照识别后自动画图，标零点、取点读数、判断奇偶性。</div></div><a class="btn btn--primary btn--sm" href="#/graph">打开图像工具 →</a></div>' : '') +
       '<div class="module-layout">' + toc + '<div class="module-content">' +
-        '<section class="content-section" id="sec-knowledge"><div class="content-section-head"><h2>知识清单</h2><span class="count-pill">' + m.knowledge.length + ' 张知识卡</span></div>' + knowledgeHTML + '</section>' +
+        '<section class="content-section" id="sec-knowledge"><div class="content-section-head"><h2>知识清单</h2><span class="count-pill">' + m.knowledge.length + ' 张知识卡</span></div>' + guideHTML + knowledgeHTML + '</section>' +
         '<section class="content-section" id="sec-examples"><div class="content-section-head"><h2>例题精讲</h2><span class="count-pill">' + m.examples.length + ' 道</span></div>' + examplesHTML + '</section>' +
-        '<section class="content-section" id="sec-questions"><div class="content-section-head"><h2>高考真题与变式</h2><span class="count-pill">' + m.questions.length + ' 道</span></div>' + questionsHTML + '</section>' +
+        '<section class="content-section" id="sec-questions"><div class="content-section-head"><h2>' + (junior ? '武汉中考常见题型与变式' : '高考真题与变式') + '</h2><span class="count-pill">' + m.questions.length + ' 道</span></div>' + questionsHTML + '</section>' +
         (related.length ? '<section class="content-section related-box" id="sec-related"><div class="content-section-head"><h2>相关错题</h2><span class="count-pill">' + related.length + ' 道</span></div><div class="wrong-list">' + related.map(wrongCardHTML).join('') + '</div></section>' : '') +
         pager +
       '</div></div>' +
@@ -576,7 +894,7 @@
   /* ================= 函数图像实验室 ================= */
   function viewGraph() {
     return '<div class="container container-page" id="graph-root">' +
-      '<div class="page-head"><div><div class="page-title">函数图像实验室</div><div class="page-sub">输入解析式，自动画出图像并标注零点、函数值与奇偶性；拖动平移，滚轮或双指缩放，点击图像可添加或取消标注点。</div></div><a class="btn btn--ghost" href="#/module/functions">← 回到函数章节</a></div>' +
+      '<div class="page-head"><div><div class="page-title">函数图像实验室</div><div class="page-sub">输入解析式或拍下题目中的函数式，自动识别并画出图像；支持零点、函数值、奇偶性、标注、平移和缩放。</div></div><a class="btn btn--ghost" href="#/module/functions">← 回到函数章节</a></div>' +
       '<div class="graph-layout">' +
         '<section class="graph-main">' +
           '<div class="graph-card">' +
@@ -589,6 +907,7 @@
         '<aside class="graph-panel">' +
           '<div class="box">' +
             '<div class="box-title">解析式</div>' +
+            '<div class="graph-photo-recognizer" id="g-photo-area">' + graphPhotoAreaHTML() + '</div>' +
             '<div id="g-rows" class="graph-rows"></div>' +
             '<div class="graph-row-actions"><button type="button" class="btn btn--ghost btn--sm" id="g-add">＋ 添加对比函数</button><span class="hint" style="margin:0">最多 3 个</span></div>' +
             '<div class="hint">写法：<code>x^2-2x-3</code>、<code>1/x</code>、<code>|x|</code>、<code>sqrt(x)</code>、<code>2^x</code>、<code>log_2(x)</code>、<code>sin(x)</code>。分段函数：<code>x&lt;=0: x+2; x&gt;0: x^2</code>。也支持 − × ÷ √ π ² ³ 等写法；三角与对数建议加括号。</div>' +
@@ -609,12 +928,195 @@
     '</div>';
   }
 
+  function graphPhotoAreaHTML() {
+    const p = state.graphPhoto;
+    const aiReady = hasAI();
+    const visionReady = aiReady && !!state.settings.vision;
+    const badge = p.busy
+      ? '<span class="badge badge--gold">识别中</span>'
+      : (visionReady ? '<span class="badge badge--green">视觉模型已就绪</span>' : '<span class="badge badge--muted">需要视觉模型</span>');
+    let notice = '';
+    if (!aiReady) {
+      notice = '<div class="graph-photo-notice">拍照识别需要先配置 OpenAI 兼容接口和 API Key。<a href="#/settings">去设置 →</a></div>';
+    } else if (!visionReady) {
+      notice = '<div class="graph-photo-notice">当前模型未开启“让模型直接看图”，请先到 <a href="#/settings">设置</a> 勾选后再识别。</div>';
+    }
+    const preview = p.image
+      ? '<div class="graph-photo-preview"><img id="g-photo-preview-img" src="' + esc(p.image) + '" alt="待识别的解析式图片"><button type="button" class="preview-remove" data-action="graph-photo-remove" aria-label="移除图片">×</button></div>'
+      : '<div class="graph-photo-placeholder"><span>📷</span><small>拍下或选择题目中的解析式</small></div>';
+    const status = p.error
+      ? '<div class="graph-photo-error">' + esc(p.error) + '</div>'
+      : (p.status ? '<div class="graph-photo-status">' + esc(p.status) + '</div>' : '');
+    const note = p.notes ? '<div class="graph-photo-note">' + esc(p.notes) + '</div>' : '';
+    const retry = p.image && !p.busy && visionReady
+      ? '<button type="button" class="btn btn--ghost btn--sm" data-action="graph-photo-recognize">重新识别</button>'
+      : '';
+    return '<div class="graph-photo-head"><b>📷 拍照识别解析式</b>' + badge + '</div>' +
+      '<div class="graph-photo-desc">支持一次识别 1–3 个函数，识别后会自动填入并绘图。选择图片后会发送到你在设置中配置的 AI 接口。</div>' +
+      '<div class="graph-photo-box">' + preview +
+        '<div class="graph-photo-actions">' +
+          '<label class="btn btn--primary btn--sm">' + ICONS.camera + ' 拍照<input type="file" id="g-photo-camera" accept="image/*" capture="environment" hidden' + (p.busy ? ' disabled' : '') + '></label>' +
+          '<label class="btn btn--ghost btn--sm">' + ICONS.upload + ' 相册<input type="file" id="g-photo-gallery" accept="image/*" hidden' + (p.busy ? ' disabled' : '') + '></label>' +
+          retry +
+        '</div>' +
+      '</div>' +
+      (p.busy ? '<div class="graph-photo-progress"><span class="spinner"></span><span>AI 正在读取图片中的解析式并检查可绘制性…</span></div>' : '') +
+      status + note + notice;
+  }
+
+  async function callGraphRecognitionAI(image) {
+    const systemPrompt = [
+      '你是一位中学数学老师，擅长准确读取题目中的函数解析式并转换为绘图引擎可解析的表达式。',
+      '请识别图片中所有显式的函数 y=f(x) 或 f(x)=...，转换为本系统的纯文本解析式。',
+      '转换规则：',
+      '1. 只输出等号右边的表达式，不要包含 y= 或 f(x)=；变量只能是 x。',
+      '2. 指数写 x^2，根式写 sqrt(x+1)，绝对值写 |x|，指数函数写 2^x，对数写 log_2(x-1)，正弦余弦写 sin(x)、cos(x)。',
+      '3. 分段函数写成“x<=0: x+2; x>0: x^2”，各段之间用分号分隔。',
+      '4. 最多输出 3 个主要函数。图片里同时有多个函数时按 y1、y2、y3 的顺序输出。不要输出坐标轴、点、参数文字或无关式子。',
+      '5. xRange 给出最适合观察该函数主要性质的显示范围，例如一般多项式 [-6,6]，指数函数 [-4,4]，对数 log_2(x-1) 给 [1,10]，三角函数 [-6.6,6.6]。',
+      '6. 如果某个式子无法转成 y=f(x) 的形式，不要硬编；在 uncertain=true 和 notes 中说明。',
+      '7. 看不清或没有函数解析式时，expressions 返回空数组。',
+      '只输出一个 JSON 对象，不要代码块或额外文字：',
+      '{',
+      '  "expressions": ["x^2-2x-3"],',
+      '  "xRange": [-6, 6],',
+      '  "notes": "简短说明识别到的内容或无法识别的部分",',
+      '  "uncertain": false',
+      '}'
+    ].join('\n');
+    const content = [
+      { type: 'text', text: '请识别图片中的函数解析式，转换成绘图引擎写法，并只输出要求的 JSON。' },
+      { type: 'image_url', image_url: { url: image } }
+    ];
+    const raw = await requestAI(systemPrompt, content, 0.05);
+    const parsed = extractJson(raw);
+    if (!parsed || typeof parsed !== 'object') throw new Error('AI 没有返回合法的识别结果，请换一张更清晰的图片重试');
+    let list = Array.isArray(parsed.expressions) ? parsed.expressions.slice(0, 3) : [];
+    if (!list.length && typeof parsed.expression === 'string') list = [parsed.expression];
+    list = list.map(function (x) {
+      return String(x == null ? '' : x).trim()
+        .replace(/^\s*(?:y\s*(?:_\s*\d+)?|f\s*\(\s*x\s*\))\s*=\s*/i, '')
+        .trim();
+    }).filter(Boolean);
+    if (!list.length) throw new Error((parsed.notes ? String(parsed.notes) + '。' : '') + '没有识别到可绘制的函数解析式，请换一张能看清等号和变量的图片');
+    const valid = [], invalid = [];
+    list.forEach(function (expr) {
+      try {
+        if (!window.FunctionGraph) throw new Error('绘图解析器未加载');
+        window.FunctionGraph.compile(expr);
+        valid.push(expr);
+      } catch (e) {
+        invalid.push(expr);
+      }
+    });
+    if (!valid.length) {
+      throw new Error('识别到“' + list.join('；') + '”，但当前函数图像工具无法解析这些写法，请手动核对或换一张更清晰的图片');
+    }
+    let range = null;
+    if (Array.isArray(parsed.xRange) && parsed.xRange.length === 2) {
+      const a = Number(parsed.xRange[0]), b = Number(parsed.xRange[1]);
+      if (isFinite(a) && isFinite(b) && b > a + 0.2 && Math.abs(a) <= 1000 && Math.abs(b) <= 1000) range = [a, b];
+    }
+    return {
+      expressions: valid.slice(0, 3),
+      invalid: invalid,
+      xRange: range,
+      notes: String(parsed.notes || '').trim(),
+      uncertain: !!parsed.uncertain
+    };
+  }
+
+  async function recognizeGraphPhoto(image) {
+    const p = state.graphPhoto;
+    if (!image || p.busy) return;
+    p.image = image;
+    p.error = '';
+    p.notes = '';
+    p.status = '';
+    if (!hasAI()) {
+      p.error = '请先在“设置”中配置 API 接口和 API Key，再点“重新识别”。';
+      render();
+      return;
+    }
+    if (!state.settings.vision) {
+      p.error = '当前模型未开启看图：请到设置勾选“让模型直接看图”，再点“重新识别”。';
+      render();
+      return;
+    }
+    if (graphInstance && graphInstance.saveNow) graphInstance.saveNow();
+    p.busy = true;
+    p.expressions = [];
+    p.xRange = null;
+    p.applied = false;
+    render();
+    let ok = false;
+    try {
+      const result = await callGraphRecognitionAI(image);
+      p.expressions = result.expressions.slice();
+      p.xRange = result.xRange;
+      p.notes = result.notes;
+      let msg = '已识别并填入：' + result.expressions.join('、');
+      if (result.invalid.length) msg += '（另有 ' + result.invalid.length + ' 个式子无法解析，已忽略）';
+      p.status = msg;
+      if (graphInstance && graphInstance.setExpressions) {
+        graphInstance.setExpressions(result.expressions, result.xRange);
+        p.applied = true;
+      }
+      ok = true;
+      toast('解析式识别成功，图像已更新', 'ok');
+    } catch (err) {
+      console.error(err);
+      p.error = friendlyAIError(err);
+      toast('识别失败：' + p.error, 'error');
+    } finally {
+      p.busy = false;
+      render();
+      if (ok) {
+        const wrap = document.getElementById('g-wrap');
+        if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }
+
+  async function handleGraphPhotoFile(file) {
+    if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+      toast('请选择图片文件', 'error');
+      return;
+    }
+    if (state.graphPhoto.busy) return;
+    try {
+      const dataUrl = await compressImage(file, 1600, 0.86);
+      await recognizeGraphPhoto(dataUrl);
+    } catch (e) {
+      state.graphPhoto.error = '图片读取失败，请换一张 JPG / PNG 图片';
+      render();
+      toast(state.graphPhoto.error, 'error');
+    }
+  }
+
   function bindGraph() {
     const root = document.getElementById('graph-root');
     if (root && window.GraphTool) {
-      try { graphInstance = window.GraphTool.mount(root); }
+      try {
+        graphInstance = window.GraphTool.mount(root);
+        if (state.graphPhoto.expressions.length && !state.graphPhoto.applied && graphInstance.setExpressions) {
+          graphInstance.setExpressions(state.graphPhoto.expressions, state.graphPhoto.xRange);
+          state.graphPhoto.applied = true;
+        }
+      }
       catch (e) { console.error(e); toast('图像工具初始化失败：' + (e && e.message ? e.message : '未知错误'), 'error'); }
     }
+    const cam = document.getElementById('g-photo-camera');
+    const gal = document.getElementById('g-photo-gallery');
+    function onChange(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) handleGraphPhotoFile(file);
+    }
+    if (cam) cam.addEventListener('change', onChange);
+    if (gal) gal.addEventListener('change', onChange);
+    const preview = document.getElementById('g-photo-preview-img');
+    if (preview) preview.addEventListener('click', function () { openLightbox(preview.src); });
   }
 
   /* ================= 几何作图实验室 ================= */
@@ -845,7 +1347,7 @@
         ? '用户已指定这是平面几何题，dimension 必须是 "2d"，只需 x、y 坐标，z 可省略。'
         : '请自行判断：涉及空间点线面、棱柱、棱锥、圆柱、圆锥、球、异面直线、二面角等必须输出 "3d"；其余平面图形输出 "2d"。');
     const systemPrompt = [
-      '你是一位擅长把高中数学几何条件转成精确作图数据的高级数学老师。你的输出会直接交给本地 Canvas 几何引擎绘制，不是画 ASCII 图。',
+      '你是一位擅长把中学数学几何条件转成精确作图数据的高级数学老师。你的输出会直接交给本地 Canvas 几何引擎绘制，不是画 ASCII 图。',
       '任务：阅读题目文字和图片，提取几何对象与位置关系，计算一套自洽的坐标，然后只输出一个 JSON 对象。',
       '核心规则：',
       '1. ' + dimensionRule,
@@ -965,6 +1467,7 @@
 
   /* ================= 错题本列表 ================= */
   function wrongMatches(w) {
+    if (wrongStage(w) !== state.stage) return false;
     const q = state.wrongQuery.toLowerCase();
     if (q) {
       const hay = [w.text, w.note, (w.errorTypes || []).join(' '), moduleTitle(w.moduleId)].join(' ').toLowerCase();
@@ -981,9 +1484,10 @@
   }
 
   function wrongListInnerHTML() {
-    const list = state.wrongs.filter(wrongMatches);
-    if (!state.wrongs.length) {
-      return '<div class="empty"><div class="empty-icon">📷</div><div class="empty-title">错题本还是空的</div><div class="empty-text">拍下做错的题上传，系统会归纳考点、分析错因，并推荐同类变式题。</div><div style="margin-top:16px"><a class="btn btn--primary" href="#/upload">' + ICONS.camera + ' 上传错题</a></div></div>';
+    const stageList = currentStageWrongs();
+    const list = stageList.filter(wrongMatches);
+    if (!stageList.length) {
+      return '<div class="empty"><div class="empty-icon">📷</div><div class="empty-title">' + (state.stage === 'junior' ? '初中错题本还是空的' : '错题本还是空的') + '</div><div class="empty-text">拍下做错的题上传，系统会归纳考点、分析错因，并推荐同类变式题。高中和初中错题分开显示，切换阶段后可继续查看。</div><div style="margin-top:16px"><a class="btn btn--primary" href="#/upload">' + ICONS.camera + ' 上传错题</a></div></div>';
     }
     if (!list.length) {
       return '<div class="empty"><div class="empty-icon">🔍</div><div class="empty-title">没有符合条件的错题</div><div class="empty-text">换一个关键词或筛选条件试试。</div></div>';
@@ -992,15 +1496,16 @@
   }
 
   function viewWrongList() {
-    const total = state.wrongs.length;
-    const mastered = state.wrongs.filter(function (w) { return w.status === 'mastered'; }).length;
+    const stageWrongs = currentStageWrongs();
+    const total = stageWrongs.length;
+    const mastered = stageWrongs.filter(function (w) { return w.status === 'mastered'; }).length;
     const pending = total - mastered;
     const statuses = [['all', '全部'], ['pending', '待复习'], ['mastered', '已掌握']];
     const options = '<option value="all">全部模块</option>' +
       MODULES.map(function (m) { return '<option value="' + esc(m.id) + '"' + (state.wrongFilterModule === m.id ? ' selected' : '') + '>' + esc(m.short || m.title) + '</option>'; }).join('') +
       '<option value="other"' + (state.wrongFilterModule === 'other' ? ' selected' : '') + '>未分类</option>';
     return '<div class="container container-page">' +
-      '<div class="page-head"><div><div class="page-title">错题本</div><div class="page-sub">拍照收录、归纳考点、生成讲解与变式；复习后记得点“标记已掌握”。数据保存在本机浏览器。</div></div><a class="btn btn--accent" href="#/upload">' + ICONS.camera + ' 上传错题</a></div>' +
+      '<div class="page-head"><div><div class="page-title">' + (state.stage === 'junior' ? '武汉中考错题本' : '错题本') + '</div><div class="page-sub">拍照收录、归纳考点、生成讲解与变式；当前只显示' + (state.stage === 'junior' ? '初中' : '高中') + '阶段错题，切换阶段后对应错题会保留。数据保存在本机浏览器。</div></div><a class="btn btn--accent" href="#/upload">' + ICONS.camera + ' 上传错题</a></div>' +
       '<div class="wrong-stats">' +
         '<div class="mini-stat"><b>' + total + '</b><span>收录错题</span></div>' +
         '<div class="mini-stat"><b>' + pending + '</b><span>待复习</span></div>' +
@@ -1084,6 +1589,10 @@
     const locked = d.busy || !!d.detailBusy;
     const aiReady = hasAI();
     const visionReady = aiReady && !!state.settings.vision;
+    const savedWrong = d.savedWrongId ? state.wrongs.find(function (w) { return w.id === d.savedWrongId; }) : null;
+    const fromPracticeHTML = d.fromPractice
+      ? '<div class="diag-from-practice"><div><span class="badge badge--adv">来自练习</span><b>' + esc(d.fromPractice.title) + '</b><p>题目已自动填入。你可以直接输入草稿思路，也可以拍照或从相册上传草稿；诊断完成后题目会自动收录到错题本。</p></div><a class="btn btn--ghost btn--sm" href="#/practice">← 返回练习</a></div>'
+      : '';
     let statusHTML = '';
     if (!aiReady) {
       statusHTML = '<div class="diag-setup diag-setup--warn"><div><b>思路诊断需要先配置 AI 接口</b><span>分析手写草稿需要支持看图的模型（如 gpt-4o-mini）。API Key 只保存在当前浏览器。</span></div><a class="btn btn--primary btn--sm" href="#/settings">去配置 AI</a></div>';
@@ -1101,6 +1610,7 @@
       '<div class="page-head"><div><div class="page-title">思路诊断</div><div class="page-sub">上传题目和你的草稿。AI 会判断思路是否正确：正确就沿着你的方法继续解，错误就指出第一个关键问题并给出正确思路。</div></div>' +
         '<a class="btn btn--ghost btn--sm" href="#/upload">' + ICONS.camera + ' 上传到错题本</a>' +
       '</div>' +
+      fromPracticeHTML +
       statusHTML +
       '<div class="diag-input-grid">' +
         diagnoseInputPanelHTML('problem') +
@@ -1118,7 +1628,9 @@
       '<div class="diag-privacy">🔒 只有点击“开始诊断”时，题目和草稿（已开启看图时含压缩图片）才会发送到你设置的 API 地址；本站没有服务器，也不会保存本次草稿。</div>' +
       '<div id="diagnose-result-wrap" class="diag-result-wrap">' +
         (d.busy ? '<div class="detail-card diag-loading"><span class="spinner"></span><div><b>AI 正在读题并逐步核对你的草稿…</b><span>通常需要 10–30 秒，请暂时不要关闭页面。</span></div></div>' : '') +
-        (!d.busy && d.error ? '<div class="detail-card diag-error-card"><b>这次没有诊断成功</b><p>' + esc(d.error) + '</p><button type="button" class="btn btn--ghost btn--sm" data-action="run-diagnose">再试一次</button></div>' : '') +
+        (!d.busy && d.error ? '<div class="detail-card diag-error-card"><b>这次没有诊断成功</b><p>' + esc(d.error) + '</p>' + (d.saveError ? '<p>' + esc(d.saveError) + '</p>' : '') +
+          (savedWrong ? '<div class="diag-auto-saved diag-auto-saved--compact"><span>✓ 题目仍已自动加入错题本</span><a href="#/wrong/' + esc(savedWrong.id) + '">查看错题 →</a></div>' : '') +
+          '<button type="button" class="btn btn--ghost btn--sm" data-action="run-diagnose">再试一次</button></div>' : '') +
         (!d.busy && d.result ? renderDiagnosisResult(d.result) : '') +
       '</div>' +
     '</div>';
@@ -1338,8 +1850,11 @@
 
   async function callDiagnosisAI(snapshot) {
     const s = state.settings;
+    const junior = state.stage === 'junior';
     const systemPrompt = [
-      '你是一位熟悉中国高中数学和高考阅卷的数学老师。你的任务不是直接替学生重做，而是先批改学生草稿中的思路，再决定怎样继续讲解。',
+      junior
+        ? '你是一位熟悉武汉中考数学的初中数学老师。你的任务不是直接替学生重做，而是先批改学生草稿中的思路，再决定怎样继续讲解。'
+        : '你是一位熟悉中国高中数学和高考阅卷的数学老师。你的任务不是直接替学生重做，而是先批改学生草稿中的思路，再决定怎样继续讲解。',
       '严格遵守以下规则：',
       '1. 分别识别题目和草稿。草稿可能有涂改、跳步或计算草稿，可结合上下文理解，但绝不能把学生没有写出的内容当成他写过。看不清的字在转录中用“……”标出。',
       '2. 判断“思路与关键步骤是否正确”，不能只看最终答案。逐条评价草稿中有意义的步骤。',
@@ -1401,8 +1916,9 @@
 
   async function expandDiagnosisAI(snapshot, targetLevel, previous, result) {
     const s = state.settings;
+    const junior = result && result.stage === 'junior';
     const systemPrompt = [
-      '你是一位极其耐心、擅长把高中数学推导拆到每一步的高中数学老师。',
+      '你是一位极其耐心、擅长把' + (junior ? '初中' : '高中') + '数学推导拆到每一步的' + (junior ? '初中' : '高中') + '数学老师。',
       '学生已经看过给出的“已有讲解”，但仍然不明白。请严格在已有讲解的同一方法、同一结论上继续细化，不能换解法、不能改答案。',
       detailLevelInstruction(targetLevel),
       '必须遵守：',
@@ -1517,6 +2033,64 @@
     }
   }
 
+  async function saveDiagnosisProblemToWrong(verdict, problemSummary) {
+    const d = state.diagnose;
+    const problemText = (d.problemText || '').trim();
+    if (!problemText && !d.problemImages.length) return null;
+    const practice = d.fromPractice || null;
+    const sourceLabel = practice ? '练习「' + String(practice.title || '').slice(0, 36) + '」' : '思路诊断';
+    const now = Date.now();
+    let record = d.savedWrongId
+      ? state.wrongs.find(function (w) { return w.id === d.savedWrongId; }) || null
+      : null;
+    if (!record) {
+      record = {
+        id: uid('w'),
+        createdAt: now,
+        updatedAt: now,
+        text: problemText || '（来自思路诊断的题目图片）',
+        note: '来源：' + sourceLabel,
+        images: d.problemImages.slice(),
+        moduleId: 'auto',
+        errorTypes: [],
+        status: 'new',
+        explanation: null,
+        source: practice ? 'practice' : 'diagnose',
+        stage: state.stage
+      };
+    } else {
+      record.updatedAt = now;
+      record.text = problemText || record.text || '（来自思路诊断的题目图片）';
+      record.images = d.problemImages.slice();
+      record.source = practice ? 'practice' : 'diagnose';
+    }
+    if (verdict && verdict !== 'pending') {
+      const label = ({
+        correct: '思路正确',
+        partial: '部分正确',
+        incorrect: '思路有误',
+        unclear: '信息不足'
+      }[verdict] || '已完成诊断');
+      record.status = verdict === 'correct' ? 'mastered' : 'new';
+      record.errorTypes = (verdict === 'partial' || verdict === 'incorrect') ? ['思路卡住'] : [];
+      record.note = '来源：' + sourceLabel + ' · ' + label + '（题目自动收录）';
+    } else {
+      record.status = record.status || 'new';
+      record.note = '来源：' + sourceLabel + ' · 正在分析（题目自动收录）';
+    }
+    const detected = detectModule((problemText + ' ' + (problemSummary || '')).trim());
+    if (detected) record.moduleId = detected;
+    else if (!record.moduleId || record.moduleId === 'auto') record.moduleId = 'other';
+    await WrongDB.put(record);
+    d.savedWrongId = record.id;
+    const idx = state.wrongs.findIndex(function (w) { return w.id === record.id; });
+    if (idx >= 0) state.wrongs[idx] = record;
+    else state.wrongs.unshift(record);
+    sortWrongs();
+    if (window.CloudSync) window.CloudSync.scheduleSync();
+    return record;
+  }
+
   async function runDiagnosis() {
     const d = state.diagnose;
     if (d.busy || d.detailBusy) return;
@@ -1548,20 +2122,37 @@
     d.busy = true;
     d.detailBusy = 0;
     d.error = '';
+    d.saveError = '';
     d.result = null;
     render();
     let ok = false;
+    let saved = false;
     try {
+      try {
+        await saveDiagnosisProblemToWrong('pending');
+        saved = true;
+      } catch (saveErr) {
+        console.error(saveErr);
+        d.saveError = '自动加入错题本失败：' + (saveErr && saveErr.message ? saveErr.message : '存储不可用');
+      }
       const result = await callDiagnosisAI(snapshot);
+      result.stage = state.stage;
       result.sourceSnapshot = snapshot;
       d.result = result;
       ok = true;
-      toast(result.verdict === 'unclear' ? 'AI 已返回结果，但部分内容不够清楚' : '思路诊断已完成', result.verdict === 'unclear' ? 'error' : 'ok');
+      try {
+        await saveDiagnosisProblemToWrong(result.verdict, result.problemSummary);
+        saved = true;
+      } catch (saveErr) {
+        console.error(saveErr);
+        d.saveError = '自动加入错题本失败：' + (saveErr && saveErr.message ? saveErr.message : '存储不可用');
+      }
+      toast((result.verdict === 'unclear' ? 'AI 已返回结果，但部分内容不够清楚' : '思路诊断已完成') + (saved ? '，题目已自动加入错题本' : ''), result.verdict === 'unclear' ? 'error' : 'ok');
     } catch (err) {
       console.error(err);
       const msg = friendlyAIError(err);
       d.error = msg;
-      toast('诊断失败：' + msg, 'error');
+      toast('诊断失败：' + msg + (saved ? '；题目仍已加入错题本' : ''), 'error');
     } finally {
       d.busy = false;
       render();
@@ -1640,6 +2231,12 @@
     const detailHTML = (result.solutionSteps || []).length
       ? detailLevelControlHTML('diag-detail-level', 'diagnose', result.detailLevel, state.diagnose.detailBusy, result.solutionVersions)
       : '';
+    const savedWrong = state.diagnose.savedWrongId
+      ? state.wrongs.find(function (w) { return w.id === state.diagnose.savedWrongId; })
+      : null;
+    const savedHTML = savedWrong
+      ? '<div class="diag-auto-saved"><div class="diag-auto-saved-main"><span class="diag-auto-saved-icon">✓</span><div><b>题目已自动加入错题本</b><span>已收录题目文字与题目图片；草稿图片不会写入错题本。</span></div></div><a class="btn btn--ghost btn--sm" href="#/wrong/' + esc(savedWrong.id) + '">查看错题 →</a></div>'
+      : (state.diagnose.saveError ? '<div class="diag-auto-saved diag-auto-saved--error"><span>' + esc(state.diagnose.saveError) + '</span></div>' : '');
 
     return '<article class="detail-card diag-result-card" id="diagnose-result">' +
       '<div class="diag-result-head diag-result-head--' + meta.cls + '">' +
@@ -1655,6 +2252,7 @@
       solutionHTML +
       checkpointHTML +
       detailHTML +
+      savedHTML +
       '<div class="diag-result-actions">' +
         '<button type="button" class="btn btn--primary btn--sm" data-action="diag-retry"' + (state.diagnose.detailBusy ? ' disabled' : '') + '>修改后重新诊断</button>' +
         '<button type="button" class="btn btn--ghost btn--sm" data-action="diag-clear"' + (state.diagnose.detailBusy ? ' disabled' : '') + '>清空重来</button>' +
@@ -1685,6 +2283,7 @@
       state.upload = emptyUpload();
     }
     const u = state.upload;
+    const junior = state.stage === 'junior';
     const previews = u.images.map(function (src, i) {
       return '<div class="preview-item"><img src="' + esc(src) + '" alt="已选图片 ' + (i + 1) + '"><button type="button" class="preview-remove" data-action="remove-image" data-index="' + i + '" aria-label="移除">×</button></div>';
     }).join('');
@@ -1698,7 +2297,7 @@
     const suggest = u.text ? detectModule(u.text) : null;
 
     return '<div class="container container-page">' +
-      '<div class="page-head"><div><div class="page-title">' + (editing ? '编辑错题' : '上传错题') + '</div><div class="page-sub">拍照或选择图片，也可以直接打字输入题目。保存后可一键生成讲解与同类变式。</div></div>' + (editing ? '' : '<a class="btn btn--ghost" href="#/wrong">查看错题本</a>') + '</div>' +
+      '<div class="page-head"><div><div class="page-title">' + (editing ? '编辑错题' : (junior ? '上传初中错题' : '上传错题')) + '</div><div class="page-sub">当前为' + (junior ? '武汉中考（初中）' : '高中') + '模式：拍照或输入题目后，会匹配当前阶段的模块、知识卡和变式。保存后可一键生成讲解。</div></div>' + (editing ? '' : '<a class="btn btn--ghost" href="#/wrong">查看错题本</a>') + '</div>' +
       '<div class="form-layout">' +
         '<div class="form-card">' +
           '<div class="form-field">' +
@@ -1718,7 +2317,7 @@
 
           '<div class="form-field">' +
             '<div class="field-label">2. 题目内容 <small>' + (u.images.length ? '可手动输入或先 OCR 再核对' : '没有图片时请填写') + '</small></div>' +
-            '<textarea class="textarea" id="problem-text" placeholder="例：已知函数 f(x)=x³−3x，求 f(x) 的单调区间。&#10;也可以只写关键条件，AI 会结合图片分析。">' + esc(u.text) + '</textarea>' +
+            '<textarea class="textarea" id="problem-text" placeholder="' + (junior ? '例：已知二次函数 y=x²−2x−3，求它的顶点坐标和最小值。&#10;也可以只写关键条件，AI 会结合图片分析。' : '例：已知函数 f(x)=x³−3x，求 f(x) 的单调区间。&#10;也可以只写关键条件，AI 会结合图片分析。') + '">' + esc(u.text) + '</textarea>' +
             '<div class="hint" id="module-suggest">' + (suggest ? '当前可能属于：' + esc(MODULE_MAP[suggest].title) + '（可在下方修改）' : '小提示：输入题目后会自动猜测所属模块，也可以手动选择。') + '</div>' +
           '</div>' +
 
@@ -1748,7 +2347,7 @@
             '<div class="box-title">📷 上传后会发生什么</div>' +
             '<div style="display:flex;flex-direction:column;gap:10px;margin-top:13px">' +
               '<div class="tip-item"><span class="tip-num">1</span><span>图片压缩后存入本机错题本，可随时回看、编辑、标记已掌握。</span></div>' +
-              '<div class="tip-item"><span class="tip-num">2</span><span>未配置 AI 时：匹配内置知识卡、同类例题和变式题，给出错因建议。</span></div>' +
+              '<div class="tip-item"><span class="tip-num">2</span><span>未配置 AI 时：匹配当前阶段内置知识卡、同类例题和变式题，给出错因建议。</span></div>' +
               '<div class="tip-item"><span class="tip-num">3</span><span>配置 AI 接口后：可看图分析、分步讲解，并现场生成 2 道新变式。</span></div>' +
             '</div>' +
           '</div>' +
@@ -1913,6 +2512,7 @@
       record.moduleId = u.moduleId || 'auto';
       record.errorTypes = u.errorTypes.slice();
       record.updatedAt = now;
+      if (!record.stage) record.stage = state.stage;
     } else {
       record = {
         id: uid('w'),
@@ -1924,7 +2524,8 @@
         moduleId: u.moduleId || 'auto',
         errorTypes: u.errorTypes.slice(),
         status: 'new',
-        explanation: null
+        explanation: null,
+        stage: state.stage
       };
     }
     if (!record.moduleId || record.moduleId === 'auto') {
@@ -2121,14 +2722,14 @@
         note: '没有从题干中匹配到明确的知识模块。可以在编辑错题时手动选择模块，或配置 AI 接口后让它分析题目。'
       };
     }
-    const m = MODULE_MAP[moduleId];
+    const m = moduleById(moduleId);
     const baseText = (w.text || '') + ' ' + (w.errorTypes || []).join(' ');
     const toks = tokensOf(baseText);
     const kpScored = m.knowledge.map(function (k) {
-      return { item: k, score: overlapScore(toks, [k.title, k.body, (k.formulas || []).join(' '), k.memory || '', k.trap || ''].join(' ')) };
+      return { item: k, score: overlapScore(toks, [k.title, k.body, (k.formulas || []).join(' '), (k.connections || []).join(' '), k.memory || '', k.trap || ''].join(' ')) };
     }).sort(function (a, b) { return b.score - a.score; });
     const kps = kpScored.slice(0, 2).map(function (x) {
-      return { id: x.item.id, title: x.item.title, body: x.item.body, formulas: x.item.formulas || [], memory: x.item.memory || '', trap: x.item.trap || '' };
+      return { id: x.item.id, title: x.item.title, body: x.item.body, formulas: x.item.formulas || [], connections: x.item.connections || [], memory: x.item.memory || '', trap: x.item.trap || '' };
     });
     const exScored = m.examples.map(function (ex) {
       return { item: ex, score: overlapScore(toks, [ex.title, ex.question, ex.point, (ex.steps || []).join(' '), ex.answer].join(' ')) };
@@ -2252,8 +2853,9 @@
     const previous = options.previous || null;
     const deep = !!previous && targetLevel > 1;
     const s = state.settings;
+    const junior = wrongStage(w) === 'junior';
     const systemPrompt = deep ? [
-      '你是一位极其耐心、擅长把高中数学推导拆到每一步的高中数学老师。',
+      '你是一位极其耐心、擅长把' + (junior ? '初中' : '高中') + '数学推导拆到每一步的' + (junior ? '初中' : '高中') + '数学老师。',
       '学生已经看过给出的“已有讲解”，但仍然不明白。请严格在已有解答的同一方法、同一结论上继续细化，不能换解法、不能改答案。',
       detailLevelInstruction(targetLevel),
       '必须遵守：',
@@ -2268,7 +2870,9 @@
       '  "tips": "适合当前细致度的检查提醒"',
       '}'
     ].join('\n') : [
-      '你是一位熟悉湖北新高考数学（新课标Ⅰ卷）的高三数学老师。',
+      junior
+        ? '你是一位熟悉武汉中考数学的初中数学老师，擅长把基础概念、计算步骤和几何证明讲清楚。'
+        : '你是一位熟悉湖北新高考数学（新课标Ⅰ卷）的高三数学老师。',
       '你的任务是讲解学生上传的错题：定位考点、分析错因、给出严谨而分步的解答，并给出 2 道同考点的变式题。',
       '语言：简体中文。数学式子用纯文本线性写法（例如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块；系统会自动排成课本样式。',
       '只输出一个 JSON 对象，不要输出 JSON 以外的任何文字。字段如下：',
@@ -2286,7 +2890,7 @@
       '如果图片模糊或信息不足，请在 errorAnalysis 中说明，并仍然基于能看清的部分给出最合理的讲解。'
     ].join('\n');
 
-    const mod = MODULE_MAP[w.moduleId];
+    const mod = moduleById(w.moduleId);
     let userText = '错题内容：\n' + (w.text || '（题目在图片中，请先识别图片内容）') +
       '\n\n所属模块：' + (mod ? mod.title : '未知（请判断）') +
       '\n错因标签：' + ((w.errorTypes && w.errorTypes.length) ? w.errorTypes.join('、') : '未填写') +
@@ -2482,14 +3086,14 @@
     return '<div class="explain-kp">' +
       '<div class="kp-title">' + fmt(k.title) + '</div>' +
       '<p class="kp-body">' + fmt(k.body) + '</p>' +
-      formulasHTML(k.formulas) +
+      formulaDetailsHTML(k.formulas) + connectionsHTML(k.connections) +
       pillHTML('memory', '💡 记忆', k.memory) + pillHTML('trap', '⚠ 易错', k.trap) +
     '</div>';
   }
 
   function renderExplanation(w) {
     const exp = w.explanation;
-    const m = exp.moduleId && MODULE_MAP[exp.moduleId] ? MODULE_MAP[exp.moduleId] : null;
+    const m = exp.moduleId ? moduleById(exp.moduleId) : null;
     const isAI = exp.source === 'ai';
     const detailLevel = parseInt(exp.detailLevel, 10) || 1;
     if (isAI && !exp.raw) ensureWrongExplanationVersions(exp);
@@ -2708,6 +3312,7 @@
 
   function viewSettings() {
     const s = state.settings;
+    const junior = state.stage === 'junior';
     return '<div class="container container-page">' +
       '<div class="page-head"><div><div class="page-title">设置 <span class="badge badge--muted" style="vertical-align:5px">' + APP_VERSION + '</span></div><div class="page-sub">云同步（Supabase）与 AI 接口都是可选项：不配置也能离线使用；配置后可跨手机、电脑同步错题与进度，或让大模型分析题目。</div></div></div>' +
       '<div class="settings-grid">' +
@@ -2739,20 +3344,25 @@
           '</div>' +
           '<div class="btn-row">' +
             '<button type="button" class="btn btn--danger btn--sm" data-action="clear-progress">清空学习进度</button>' +
-            '<button type="button" class="btn btn--danger btn--sm" data-action="clear-wrongs">清空错题本</button>' +
+            '<button type="button" class="btn btn--danger btn--sm" data-action="clear-wrongs">清空全部错题本</button>' +
           '</div>' +
         '</div>' +
 
         '<div class="box">' +
           '<div class="box-title">📖 使用说明</div>' +
           '<div class="box-desc">' +
-            '· 知识库覆盖 11 个模块：集合与逻辑、不等式、函数、指数对数、三角、向量复数、立体几何、解析几何、数列、导数、概率统计。<br>' +
+            (junior
+              ? '· 当前为初中模式，武汉中考知识库覆盖 8 个模块：数与式、方程与不等式、函数、三角形、四边形与圆、图形变换与锐角三角函数、统计与概率、综合与实践。<br>'
+              : '· 当前为高中模式，知识库覆盖 11 个模块：集合与逻辑、不等式、函数、指数对数、三角、向量复数、立体几何、解析几何、数列、导数、概率统计。<br>') +
             '· 每张知识卡可点“标记掌握”，进度自动保存。<br>' +
+            '· 高、初中每个模块都先提供一段“本讲怎么理解”的完整讲解，再按解释型知识卡展开；公式收在“理解后展开”中，综合链接用连贯说明代替简单条目。<br>' +
             '· 错题上传支持拍照/相册、最多 3 张图；OCR 文字识别需要联网且对公式识别有限，可以手动修改。<br>' +
             '· 不配置 AI 时：错题讲解用本地知识库匹配（知识卡 + 同类例题 + 变式题）；配置 AI 后可看图分析并现场生成新变式。<br>' +
-            '· 思路诊断：分别上传题目与草稿。AI 会逐点核对草稿；正确时沿用你的方法继续解，错误时指出第一个关键问题并给出修正思路。手写草稿需使用支持看图的模型。<br>' +
+            '· 思路诊断：分别上传题目与草稿。AI 会逐点核对草稿；正确时沿用你的方法继续解，错误时指出第一个关键问题并给出修正思路。题目会自动收录进错题本，草稿不会收录。<br>' +
             '· 解析逐步细化：思路诊断和错题 AI 讲解都提供“标准讲解 / 更详细 / 超细致逐步版”三档；看不懂时可继续展开，严格沿用原方法与原答案，已生成档位可随时切换。<br>' +
             '· 几何作图：输入或拍摄题目条件，AI 转换为坐标与图形数据，本地引擎绘制平面图或可旋转的 3D 立体图，支持显示隐藏虚线、缩放与保存 PNG。<br>' +
+            '· 函数图像：可手写解析式，也可拍照/从相册选择题目中的函数式；AI 识别 1–3 个函数后会校验、自动填表并绘图。拍照识别需要开启“让模型直接看图”。<br>' +
+            '· 分层练习：按真题、变式和原创挑战筛选。每题可看解析，也可拍照或上传草稿进入思路诊断；已经练过的题可标记“已练会”。<br>' +
             '· 手机使用：用浏览器打开并“添加到主屏幕”，即可像 App 一样全屏使用。'
           '</div>' +
         '</div>' +
@@ -2852,6 +3462,7 @@
     if (!parts.length) return { name: 'home' };
     switch (parts[0]) {
       case 'library': return { name: 'library' };
+      case 'practice': return { name: 'practice' };
       case 'graph': return { name: 'graph' };
       case 'diagnose': return { name: 'diagnose' };
       case 'geometry': return { name: 'geometry' };
@@ -2887,6 +3498,7 @@
     switch (route.name) {
       case 'home': active = 'home'; content = viewHome(); break;
       case 'library': active = 'library'; content = viewLibrary(); bind = bindLibrary; break;
+      case 'practice': active = 'practice'; content = viewPractice(); bind = bindPractice; break;
       case 'graph': active = 'graph'; content = viewGraph(); bind = bindGraph; break;
       case 'diagnose': active = 'diagnose'; content = viewDiagnose(); bind = bindDiagnose; break;
       case 'geometry': active = 'geometry'; content = viewGeometry(); bind = bindGeometry; break;
@@ -2908,6 +3520,7 @@
     if (!el) return;
     const action = el.getAttribute('data-action');
     switch (action) {
+      case 'switch-stage': switchStage(el.getAttribute('data-stage')); break;
       case 'scroll-to': {
         e.preventDefault();
         const target = document.getElementById(el.getAttribute('data-target'));
@@ -2985,6 +3598,34 @@
         break;
       }
       case 'geo-reset': resetGeometry(); break;
+      case 'graph-photo-remove': {
+        if (state.graphPhoto.busy) break;
+        state.graphPhoto = emptyGraphPhoto();
+        render();
+        break;
+      }
+      case 'graph-photo-recognize': {
+        if (state.graphPhoto.image) recognizeGraphPhoto(state.graphPhoto.image);
+        break;
+      }
+      case 'practice-type': {
+        state.practiceFilterType = el.getAttribute('data-value') || 'all';
+        render();
+        break;
+      }
+      case 'practice-toggle': {
+        const key = el.getAttribute('data-key');
+        if (!key) break;
+        if (state.practiceDone[key]) delete state.practiceDone[key];
+        else state.practiceDone[key] = true;
+        store.set('practice-done', state.practiceDone);
+        render();
+        toast(state.practiceDone[key] ? '已标记为练会' : '已取消练会标记', 'ok');
+        break;
+      }
+      case 'practice-diagnose':
+        openPracticeDiagnosis(el.getAttribute('data-key'));
+        break;
       case 'toggle-errtype': {
         const type = el.getAttribute('data-type');
         const i = state.upload.errorTypes.indexOf(type);
