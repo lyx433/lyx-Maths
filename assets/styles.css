@@ -1407,6 +1407,78 @@ details.reveal[open] > summary::before { transform: rotate(90deg); }
 .diag-auto-saved--error { color: var(--red); background: #fff7f6; border-color: #efcbc7; }
 .diag-auto-saved--error span { color: var(--red); }
 
+.method-cases {
+  padding: 12px 14px;
+  border: 1px solid #ead9af;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #fff9eb, #fffdf7);
+}
+.method-cases-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #725516;
+}
+.method-cases ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: #66532c;
+  font-size: 13.8px;
+  line-height: 1.75;
+}
+.method-cases li + li { margin-top: 4px; }
+.method-alt-list {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #d5e4e7;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #f1f9fa, #f8f6fc);
+}
+.method-alt-list-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--brand);
+  margin-bottom: 8px;
+}
+.method-alt-card {
+  border: 1px solid #dce6e8;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.82);
+  overflow: hidden;
+}
+.method-alt-card + .method-alt-card { margin-top: 7px; }
+.method-alt-card > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 12px;
+  position: relative;
+  padding-left: 29px;
+}
+.method-alt-card > summary::-webkit-details-marker { display: none; }
+.method-alt-card > summary::before {
+  content: "▸";
+  position: absolute;
+  left: 11px;
+  top: 10px;
+  color: var(--brand-2);
+  transition: transform 0.18s;
+}
+.method-alt-card[open] > summary::before { transform: rotate(90deg); }
+.method-alt-card > summary b { display: block; font-size: 13.5px; color: var(--ink); }
+.method-alt-card > summary span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12.8px;
+  line-height: 1.65;
+}
+.method-alt-card .steps {
+  margin: 0;
+  padding: 10px 13px 12px 29px;
+  border-top: 1px dashed var(--line);
+}
+.diag-extra-methods { padding: 16px 22px 0; }
+.diag-extra-methods .method-alt-list { margin-top: 12px; }
+
 .detail-depth-panel {
   padding: 14px 15px;
   border: 1px solid #d5e4e7;
@@ -1776,6 +1848,7 @@ details.reveal[open] > summary::before { transform: rotate(90deg); }
   .diag-result-copy h2 { font-size: 18px; }
   .diag-readback, .diag-key-error, .diag-checkpoint { margin-left: 15px; margin-right: 15px; }
   .diag-result-section { padding-left: 15px; padding-right: 15px; }
+  .diag-extra-methods { padding: 14px 15px 0; }
   .diag-result-actions { padding: 16px 15px 18px; }
   .diagnose-banner { padding: 20px 18px; }
   .diagnose-banner-title { font-size: 18px; }

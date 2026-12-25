@@ -54,7 +54,7 @@
   }
   const PRIORITY_LABEL = { must: '必拿', core: '核心', adv: '进阶' };
   const STORE_PREFIX = 'mathpass:';
-  const APP_VERSION = 'v15';
+  const APP_VERSION = 'v16';
   const ERROR_TYPES = ['概念不清', '公式记错', '计算失误', '审题错误', '思路卡住', '其他'];
   const DETAIL_LEVELS = [
     { level: 1, name: '标准讲解', short: '标准', desc: '保留关键步骤，简洁讲清主线。' },
@@ -347,6 +347,37 @@
     const text = list.map(function (x) { return String(x || '').replace(/[。；;]+$/, ''); }).filter(Boolean).join('；');
     return '<div class="kp-connections"><div class="kp-connections-title">🔗 遇到综合题，可以这样把知识连起来</div>' +
       '<p>' + fmt('这些内容不是彼此孤立的。综合题里常见的连接方式是：' + text + '。解题时先判断题目把哪几条知识链放在了一起，再决定先用哪条性质或哪个公式。') + '</p></div>';
+  }
+  function normalizeMethodList(value) {
+    if (!Array.isArray(value)) return [];
+    return value.map(function (item) {
+      if (typeof item === 'string') {
+        return { name: '其他方法', idea: item.trim(), steps: [] };
+      }
+      if (!item || typeof item !== 'object') return null;
+      return {
+        name: String(item.name || item.title || '其他方法').trim(),
+        idea: String(item.idea || item.analysis || item.summary || '').trim(),
+        steps: normalizeDiagList(item.steps)
+      };
+    }).filter(function (x) { return x && (x.idea || x.steps.length); }).slice(0, 4);
+  }
+  function classificationHTML(list) {
+    const items = normalizeDiagList(list);
+    if (!items.length) return '';
+    return '<div class="method-cases"><div class="method-cases-title">🧭 分类讨论与特殊情况</div><ul>' +
+      items.map(function (x) { return '<li>' + fmt(x) + '</li>'; }).join('') +
+    '</ul></div>';
+  }
+  function alternativeMethodsHTML(list) {
+    const methods = Array.isArray(list) ? list : [];
+    if (!methods.length) return '';
+    return '<div class="method-alt-list"><div class="method-alt-list-title">🧩 其他可行方法</div>' +
+      methods.map(function (m, i) {
+        const steps = m.steps && m.steps.length ? stepsHTML(m.steps) : '';
+        return '<details class="method-alt-card"><summary><b>方法 ' + (i + 2) + ' · ' + fmt(m.name || '其他方法') + '</b>' +
+          (m.idea ? '<span>' + fmt(m.idea) + '</span>' : '') + '</summary>' + steps + '</details>';
+      }).join('') + '</div>';
   }
 
   function stepsHTML(steps) {
@@ -1740,6 +1771,7 @@
       result.solutionVersions['1'] = {
         methodNote: result.methodNote || '',
         solutionSteps: (result.solutionSteps || []).slice(),
+        classification: (result.classification || []).slice(),
         answer: result.answer || '',
         checkpoint: result.checkpoint || ''
       };
@@ -1753,6 +1785,7 @@
     result.detailLevel = level;
     result.methodNote = version.methodNote || '';
     result.solutionSteps = (version.solutionSteps || []).slice();
+    if (Array.isArray(version.classification)) result.classification = version.classification.slice();
     result.answer = version.answer || '';
     result.checkpoint = version.checkpoint || '';
     return true;
@@ -1761,6 +1794,7 @@
   function wrongExplanationVersion(exp) {
     return {
       steps: (exp.steps || []).slice(),
+      classification: (exp.classification || []).slice(),
       answer: exp.answer || '',
       tips: exp.tips || ''
     };
@@ -1779,6 +1813,7 @@
     if (!version) return false;
     exp.detailLevel = level;
     exp.steps = (version.steps || []).slice();
+    if (Array.isArray(version.classification)) exp.classification = version.classification.slice();
     exp.answer = version.answer || '';
     exp.tips = version.tips || '';
     return true;
@@ -1838,6 +1873,8 @@
       methodMode: methodMode,
       methodNote: String(parsed.methodNote || '').trim(),
       solutionSteps: steps,
+      classification: normalizeDiagList(parsed.classification),
+      alternativeMethods: normalizeMethodList(parsed.alternativeMethods),
       answer: String(parsed.answer || '').trim(),
       checkpoint: String(parsed.checkpoint || parsed.tips || '').trim(),
       raw: ''
@@ -1859,11 +1896,13 @@
       '1. 分别识别题目和草稿。草稿可能有涂改、跳步或计算草稿，可结合上下文理解，但绝不能把学生没有写出的内容当成他写过。看不清的字在转录中用“……”标出。',
       '2. 判断“思路与关键步骤是否正确”，不能只看最终答案。逐条评价草稿中有意义的步骤。',
       '3. verdict 只能取：correct（核心思路和关键步骤都正确）、partial（主体方向可行，但有局部关键错误或遗漏）、incorrect（核心思路错误或不成立）、unclear（题目或草稿缺失、模糊，无法可靠判断）。',
-      '4. 如果 verdict=correct：methodMode 必须是 continue_student。solutionSteps 必须完全沿用学生使用的方法，从学生停下的地方继续，不要换另一种解法，也不要机械重做已经正确完成的步骤。若学生其实已经做完，则做最终核对并给出结论。',
+      '4. 如果 verdict=correct：methodMode 必须是 continue_student。solutionSteps 必须完全沿用学生使用的方法，从学生停下的地方继续，不要换另一种解法，也不要机械重做已经正确完成的步骤。若学生其实已经做完，则做最终核对并给出结论。但必须先检查学生是否漏掉参数情形、特殊位置或其他解；只要漏掉会影响答案的情况，就不能判为 correct，应判 partial 并补全。',
       '5. 如果 verdict=partial 或 incorrect：必须指出“第一个真正影响后续或结论的错误”，写清它出现在草稿哪里（errorLocation）以及为什么错（errorReason）。如果学生的主方法仍可挽救，methodMode=fix_student：先修正该处，再继续沿用学生的方法；如果主方法不适合，methodMode=new_method：给出完整正确思路。不能只报最终答案。',
-      '6. 如果 verdict=unclear：说明缺少或看不清什么，不要猜学生写了什么；methodMode=unclear。',
-      '7. 语言用简体中文。数学表达式用纯文本线性写法（如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块；系统会自动排成课本样式。',
-      '8. 只输出一个 JSON 对象，不要输出 JSON 以外的任何文字。字段如下：',
+      '6. 必须系统检查分类讨论和其他情况：包括但不限于参数为 0、判别式、定义域、空集、端点能否取到、直线斜率是否存在、动点在不同线段/象限、图形不同位置、等腰三角形顶角与底角的身份、函数开口方向等。把本题真正需要的分类写进 classification，不能只讨论一种情况。',
+      '7. 对解答题、压轴题或方法不唯一的题，主解法之后还要尽可能列出其他可行方法。至少考虑：代数法与几何法、坐标法与综合法、函数法与方程法、向量法与三角法、直接法与间接法。不同方法必须思路真正不同，不能把同一种过程换名字重复写；alternativeMethods 最多 4 种，每种写清核心思想和关键步骤。若数学上只有一种合理方法，数组可以为空，不要硬凑。',
+      '8. 如果 verdict=unclear：说明缺少或看不清什么，不要猜学生写了什么；methodMode=unclear。',
+      '9. 语言用简体中文。数学表达式用纯文本线性写法（如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块；系统会自动排成课本样式。',
+      '10. 只输出一个 JSON 对象，不要输出 JSON 以外的任何文字。字段如下：',
       '{',
       '  "verdict": "correct|partial|incorrect|unclear",',
       '  "verdictReason": "总体判断及理由，1-3句",',
@@ -1875,6 +1914,8 @@
       '  "methodMode": "continue_student|fix_student|new_method|unclear",',
       '  "methodNote": "一句话说明接下来是沿用、修正还是更换思路",',
       '  "solutionSteps": ["若正确：从学生停下的地方继续；若有错：修正后或正确思路的分步过程"],',
+      '  "classification": ["本题必须讨论的情形、特殊值或其他解；没有则为空数组"],',
+      '  "alternativeMethods": [{"name": "另一种方法名称", "idea": "核心思想", "steps": ["关键步骤1", "关键步骤2"]}],',
       '  "answer": "最终答案（无法确定可留空）",',
       '  "checkpoint": "检查答案或避免再错的1句话提醒"',
       '}'
@@ -1925,11 +1966,13 @@
       '1. 已有讲解若是“沿用学生思路”，继续沿用，不得切换方法；若是“修正后沿用”，只修原来的关键错误，然后继续原方法。',
       '2. 不得删掉原解答中的重要步骤，不得给出与已有讲解矛盾的结论。',
       '3. 最终答案保持已有答案不变。新增内容主要用于解释依据、补全中间代数变形和说明为什么这样做。',
-      '4. 数学表达式用纯文本线性写法（如 x^2、a/b、√(...)、f(x)），不要 LaTeX。',
-      '5. 只输出一个 JSON 对象，不要代码块和额外文字：',
+      '4. 细化时必须保留全部分类讨论、特殊值和可能情况，不能因为步骤变长就只讲其中一种；如果发现原讲解漏掉会影响答案的情况，在 classification 中补充，并说明它对应哪一步。',
+      '5. 数学表达式用纯文本线性写法（如 x^2、a/b、√(...)、f(x)），不要 LaTeX。',
+      '6. 只输出一个 JSON 对象，不要代码块和额外文字：',
       '{',
       '  "methodNote": "说明本次仍沿用什么方法、细化到什么程度",',
       '  "solutionSteps": ["第1步：做什么；依据；具体计算；结果", "第2步：……"],',
+      '  "classification": ["本题需要保留或补充讨论的情况"],',
       '  "answer": "保持原答案",',
       '  "checkpoint": "适合当前细致度的检查提醒"',
       '}'
@@ -1944,6 +1987,7 @@
       methodMode: result.methodMode,
       methodNote: previous.methodNote || '',
       solutionSteps: previous.solutionSteps || [],
+      classification: result.classification || [],
       answer: previous.answer || '',
       checkpoint: previous.checkpoint || ''
     };
@@ -1980,6 +2024,7 @@
     return {
       methodNote: String(parsed.methodNote || previous.methodNote || '').trim(),
       solutionSteps: steps,
+      classification: normalizeDiagList(parsed.classification),
       answer: previous.answer || '',
       checkpoint: String(parsed.checkpoint || previous.checkpoint || '').trim()
     };
@@ -2224,6 +2269,9 @@
           (result.answer ? '<div class="answer-box"><b>答案：</b>' + fmt(result.answer) + '</div>' : '') +
         '</section>'
       : (result.answer ? '<section class="diag-result-section"><div class="answer-box"><b>答案：</b>' + fmt(result.answer) + '</div></section>' : '');
+    const extraMethodsHTML = (result.classification && result.classification.length) || (result.alternativeMethods && result.alternativeMethods.length)
+      ? '<div class="diag-extra-methods">' + classificationHTML(result.classification) + alternativeMethodsHTML(result.alternativeMethods) + '</div>'
+      : '';
 
     const checkpointHTML = result.checkpoint
       ? '<div class="diag-checkpoint"><b>最后检查：</b>' + fmt(result.checkpoint) + '</div>'
@@ -2250,6 +2298,7 @@
       reviewHTML +
       errorHTML +
       solutionHTML +
+      extraMethodsHTML +
       checkpointHTML +
       detailHTML +
       savedHTML +
@@ -2862,10 +2911,12 @@
       '1. 保留原解答的主线和关键步骤，不得给出与原解答矛盾的结论。',
       '2. 最终答案保持已有答案不变。',
       '3. 每条步骤尽量写清“做什么—依据—具体怎么算/变形—结果”，不要用“显然、易得、同理”跳过关键过程。',
-      '4. 数学式子用纯文本线性写法（例如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块。',
-      '5. 只输出一个 JSON 对象，不要输出 JSON 以外的任何文字：',
+      '4. 细化时必须保留所有分类讨论、特殊值和可能情况；若已有解答漏掉某个会影响答案的情况，在 classification 中补充，不能只讲一种。',
+      '5. 数学式子用纯文本线性写法（例如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块。',
+      '6. 只输出一个 JSON 对象，不要输出 JSON 以外的任何文字：',
       '{',
       '  "steps": ["第1步：做什么；依据；具体计算；结果", "第2步：……"],',
+      '  "classification": ["必须保留或补充讨论的情况"],',
       '  "answer": "保持原答案",',
       '  "tips": "适合当前细致度的检查提醒"',
       '}'
@@ -2874,6 +2925,11 @@
         ? '你是一位熟悉武汉中考数学的初中数学老师，擅长把基础概念、计算步骤和几何证明讲清楚。'
         : '你是一位熟悉湖北新高考数学（新课标Ⅰ卷）的高三数学老师。',
       '你的任务是讲解学生上传的错题：定位考点、分析错因、给出严谨而分步的解答，并给出 2 道同考点的变式题。',
+      '解题总要求：',
+      '1. 先做完整性检查：参数是否为 0、判别式、定义域、空集、端点能否取到、直线斜率是否存在、动点在不同线段或象限、图形不同位置、函数开口方向等。凡是题目中真正出现的不同情况，都必须写进 classification，不能只讨论一种。',
+      '2. steps 是主解法，必须完整、严谨、分步；若是解答题或压轴题，不要只给答案或跳跃式摘要。',
+      '3. 对方法不唯一或综合性强的大题，在 alternativeMethods 中补充其他真正不同的可行方法，最多 4 种。优先考虑代数法与几何法、坐标法与综合法、函数法与方程法、向量法与三角法、直接法与间接法。每种方法写清核心思想和关键步骤，不能把同一方法改个名字重复写。数学上只有一种合理方法时数组留空，不要硬凑。',
+      '4. 最后再次检查是否漏掉其他解、特殊情况或分类，确保答案完整。',
       '语言：简体中文。数学式子用纯文本线性写法（例如 x^2、x_1、a/b、√(...)、log_2 x、f(x)），不要使用 LaTeX 代码块；系统会自动排成课本样式。',
       '只输出一个 JSON 对象，不要输出 JSON 以外的任何文字。字段如下：',
       '{',
@@ -2881,6 +2937,8 @@
       '  "points": ["考点1", "考点2"],',
       '  "errorAnalysis": "错因分析（2-4句，针对学生可能的错误）",',
       '  "steps": ["步骤1", "步骤2", "..."],',
+      '  "classification": ["本题必须讨论的情形、特殊值或其他解；没有则为空数组"],',
+      '  "alternativeMethods": [{"name": "另一种方法名称", "idea": "核心思想", "steps": ["关键步骤1", "关键步骤2"]}],',
       '  "answer": "最终答案（没有唯一答案可留空）",',
       '  "tips": "易错提醒（1-2句）",',
       '  "variants": [',
@@ -2897,7 +2955,7 @@
       '\n备注：' + (w.note || '无');
     if (deep) {
       userText += '\n\n已有讲解（必须在此基础上细化，不能改答案）：\n' +
-        JSON.stringify({ steps: previous.steps || [], answer: previous.answer || '', tips: previous.tips || '' }) +
+        JSON.stringify({ steps: previous.steps || [], classification: previous.classification || [], answer: previous.answer || '', tips: previous.tips || '' }) +
         '\n\n请按目标细致等级 ' + targetLevel + ' 展开，只输出 JSON。';
     } else {
       userText += '\n请按系统要求的 JSON 输出。';
@@ -2939,6 +2997,8 @@
         points: points,
         errorAnalysis: String(parsed.errorAnalysis || parsed.analysis || ''),
         steps: steps,
+        classification: normalizeDiagList(parsed.classification),
+        alternativeMethods: normalizeMethodList(parsed.alternativeMethods),
         answer: deep ? (previous.answer || '') : String(parsed.answer || ''),
         tips: String(parsed.tips || ''),
         variants: variants,
@@ -2948,7 +3008,7 @@
     }
     return {
       source: 'ai', createdAt: Date.now(), moduleId: detectModule(w.text, mod ? mod.id : null),
-      points: [], errorAnalysis: '', steps: [], answer: '', tips: '', variants: [], detailLevel: targetLevel,
+      points: [], errorAnalysis: '', steps: [], classification: [], alternativeMethods: [], answer: '', tips: '', variants: [], detailLevel: targetLevel,
       raw: String(raw)
     };
   }
@@ -3019,9 +3079,13 @@
       if (!expanded.steps || !expanded.steps.length) throw new Error('AI 返回的细化步骤为空，请再试一次');
       exp.versions[String(targetLevel)] = {
         steps: expanded.steps.slice(),
+        classification: (expanded.classification && expanded.classification.length ? expanded.classification : (previous.classification || exp.classification || [])).slice(),
         answer: previous.answer || '',
         tips: expanded.tips || previous.tips || ''
       };
+      if ((!exp.alternativeMethods || !exp.alternativeMethods.length) && expanded.alternativeMethods && expanded.alternativeMethods.length) {
+        exp.alternativeMethods = expanded.alternativeMethods.slice();
+      }
       applyWrongExplanationVersion(exp, targetLevel);
       w.updatedAt = Date.now();
       await WrongDB.put(w);
@@ -3112,6 +3176,8 @@
       if (exp.errorAnalysis) body += '<div><div class="explain-sub">错因分析</div><div class="explain-paragraph">' + fmt(exp.errorAnalysis) + '</div></div>';
       if (exp.steps && exp.steps.length) body += '<div><div class="explain-sub">' + stepTitle + '</div>' + stepsHTML(exp.steps) + '</div>';
       if (exp.answer) body += '<div class="answer-box"><b>答案：</b>' + fmt(exp.answer) + '</div>';
+      if (exp.classification && exp.classification.length) body += classificationHTML(exp.classification);
+      if (exp.alternativeMethods && exp.alternativeMethods.length) body += alternativeMethodsHTML(exp.alternativeMethods);
       if (exp.tips) body += pillHTML('trap', '⚠ 易错提醒', exp.tips);
       body += detailLevelControlHTML('wrong-detail-level', w.id, detailLevel, state.busyDeepen[w.id] || 0, exp.versions || {});
       if (exp.variants && exp.variants.length) {
@@ -3378,6 +3444,7 @@
             '· 不配置 AI 时：错题讲解用本地知识库匹配（知识卡 + 同类例题 + 变式题）；配置 AI 后可看图分析并现场生成新变式。<br>' +
             '· 思路诊断：分别上传题目与草稿。AI 会逐点核对草稿；正确时沿用你的方法继续解，错误时指出第一个关键问题并给出修正思路。题目会自动收录进错题本，草稿不会收录。<br>' +
             '· 解析逐步细化：思路诊断和错题 AI 讲解都提供“标准讲解 / 更详细 / 超细致逐步版”三档；看不懂时可继续展开，严格沿用原方法与原答案，已生成档位可随时切换。<br>' +
+            '· 多解与分类：AI 解题会先检查参数、定义域、斜率、端点、图形位置等特殊情况，必要时单列分类讨论；综合大题在数学上存在不同方法时，会补充其他可行解法的核心思路和关键步骤。<br>' +
             '· 几何作图：输入或拍摄题目条件，AI 转换为坐标与图形数据，本地引擎绘制平面图或可旋转的 3D 立体图，支持显示隐藏虚线、缩放与保存 PNG。<br>' +
             '· 函数图像：可手写解析式，也可拍照/从相册选择题目中的函数式；AI 识别 1–3 个函数后会校验、自动填表并绘图。拍照识别需要开启“让模型直接看图”。<br>' +
             '· 分层练习：按真题、变式和原创挑战筛选。每题可看解析，也可拍照或上传草稿进入思路诊断；已经练过的题可标记“已练会”。<br>' +
